@@ -22,6 +22,15 @@ cargo install --git https://github.com/OpenBackbone/pudu
 The first build downloads the ONNX Runtime binary. The first embedding run
 downloads the `bge-small-en-v1.5` model (about 130 MB).
 
+### Agent skill
+
+[`skills/pudu`](skills/pudu/SKILL.md) teaches an agent to run `pudu` and fix
+findings by giving each rule one owner. Install it into your agents with:
+
+```sh
+npx skills add OpenBackbone/pudu
+```
+
 ## Quick start
 
 ```sh
