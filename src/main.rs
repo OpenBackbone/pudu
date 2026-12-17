@@ -212,7 +212,12 @@ fn build_finding_groups(findings: &[Finding]) -> Vec<FindingGroup<'_>> {
     groups
 }
 
-fn print_finding(finding: &Finding, painter: &Painter) {
+fn build_score_text(value: f32, painter: &Painter) -> String {
+    let score_text = format!("{value:.SCORE_DECIMALS$}");
+    painter.paint(STYLE_SCORE, &score_text)
+}
+
+fn build_finding_lines(finding: &Finding, painter: &Painter) -> Vec<String> {
     let (severity, severity_style) = match finding.severity {
         Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
         Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
@@ -220,33 +225,40 @@ fn print_finding(finding: &Finding, painter: &Painter) {
     let severity_text = painter.paint(severity_style, severity);
     let rule_text = painter.paint(STYLE_RULE, finding.rule);
     let score = match finding.score {
-        Some(value) => {
-            let score_text = format!("{value:.SCORE_DECIMALS$}");
-            format!("{}{COLUMN_GAP}", painter.paint(STYLE_SCORE, &score_text))
-        }
+        Some(value) => format!("{}{COLUMN_GAP}", build_score_text(value, painter)),
         None => String::new(),
     };
     let left = build_location_text(&finding.left.path, finding.left.line, painter);
     let right = build_location_text(&finding.right.path, finding.right.line, painter);
     let id_label = painter.paint(STYLE_DIM, FINDING_ID_LABEL);
     let id_text = painter.paint(STYLE_DIM, &finding.id);
-    println!(
-        "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{score}{left}{PAIR_ARROW}{right}{COLUMN_GAP}{id_label}{id_text}"
-    );
-    println!(
-        "{EXCERPT_INDENT}{}",
-        painter.paint(STYLE_DIM, &finding.left_excerpt)
-    );
-    println!(
-        "{EXCERPT_INDENT}{}",
-        painter.paint(STYLE_DIM, &finding.right_excerpt)
-    );
+    vec![
+        format!(
+            "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{score}{left}{PAIR_ARROW}{right}{COLUMN_GAP}{id_label}{id_text}"
+        ),
+        format!(
+            "{EXCERPT_INDENT}{}",
+            painter.paint(STYLE_DIM, &finding.left_excerpt)
+        ),
+        format!(
+            "{EXCERPT_INDENT}{}",
+            painter.paint(STYLE_DIM, &finding.right_excerpt)
+        ),
+    ]
 }
 
-fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
+/// Prints one finding as its pair line and both excerpts.
+fn print_finding(finding: &Finding, painter: &Painter) {
+    for line in build_finding_lines(finding, painter) {
+        println!("{line}");
+    }
+}
+
+fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec<String> {
     let Some(first) = group.findings.first() else {
-        return;
+        return Vec::new();
     };
+    let mut lines = Vec::new();
     let (severity, severity_style) = match group.severity {
         Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
         Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
@@ -264,27 +276,26 @@ fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
     match shared_id {
         Some(id) => {
             let id_text = painter.paint(STYLE_DIM, id);
-            println!(
+            lines.push(format!(
                 "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{left}{COLUMN_GAP}{match_count}{COLUMN_GAP}{id_label}{id_text}"
-            );
+            ));
         }
         None => {
-            println!(
+            lines.push(format!(
                 "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{left}{COLUMN_GAP}{match_count}"
-            );
+            ));
         }
     }
-    println!(
+    lines.push(format!(
         "{EXCERPT_INDENT}{}",
         painter.paint(STYLE_DIM, &first.left_excerpt)
-    );
+    ));
     for finding in &group.findings {
         let score_prefix = match finding.score {
-            Some(value) => {
-                let score_text = format!("{value:.SCORE_DECIMALS$}");
-                let score = painter.paint(STYLE_SCORE, &score_text);
-                format!("{GROUP_SCORE_PREFIX}{score}{COLUMN_GAP}{GROUP_SCORE_SUFFIX}")
-            }
+            Some(value) => format!(
+                "{GROUP_SCORE_PREFIX}{}{GROUP_SCORE_SUFFIX}{COLUMN_GAP}",
+                build_score_text(value, painter)
+            ),
             None => String::new(),
         };
         let right = build_location_text(&finding.right.path, finding.right.line, painter);
@@ -295,11 +306,19 @@ fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
                 format!("{COLUMN_GAP}{id_label}{id_text}")
             }
         };
-        println!("{GROUP_INDENT}{score_prefix}{right}{id_part}");
-        println!(
+        lines.push(format!("{GROUP_INDENT}{score_prefix}{right}{id_part}"));
+        lines.push(format!(
             "{GROUP_INDENT}{EXCERPT_INDENT}{}",
             painter.paint(STYLE_DIM, &finding.right_excerpt)
-        );
+        ));
+    }
+    lines
+}
+
+/// Prints a finding group header, shared excerpt and its indented matches.
+fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
+    for line in build_finding_group_lines(group, painter) {
+        println!("{line}");
     }
 }
 
@@ -424,5 +443,228 @@ fn main() -> ExitCode {
             eprintln!("{}{error}", errors.paint(STYLE_ERROR, ERROR_PREFIX));
             ExitCode::from(EXIT_ERROR)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pudu::constant::{RULE_AGENTS_SKILL, RULE_DUPLICATE, RULE_NAMES_SKILL, RULE_SKILL_SKILL};
+    use pudu::report::Location;
+
+    /// Summary of one group used to assert the text output order.
+    type GroupSummary<'a> = (Severity, Option<f32>, &'static str, &'a str, usize, usize);
+
+    fn build_location(path: &str, line: usize) -> Location {
+        Location {
+            path: path.to_string(),
+            line,
+        }
+    }
+
+    fn build_finding(
+        severity: Severity,
+        rule: &'static str,
+        score: Option<f32>,
+        left: Location,
+        right: Location,
+        id: &str,
+    ) -> Finding {
+        Finding {
+            id: id.to_string(),
+            rule,
+            severity,
+            score,
+            left,
+            right,
+            left_excerpt: "left excerpt".to_string(),
+            right_excerpt: "right excerpt".to_string(),
+        }
+    }
+
+    #[test]
+    fn grouped_scored_match_renders_score_column_before_right_location() {
+        let findings = vec![
+            build_finding(
+                Severity::Warning,
+                RULE_AGENTS_SKILL,
+                Some(0.85),
+                build_location("a.md", 3),
+                build_location("b.md", 7),
+                "first-id",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_AGENTS_SKILL,
+                Some(0.80),
+                build_location("a.md", 3),
+                build_location("c.md", 9),
+                "second-id",
+            ),
+        ];
+        let groups = build_finding_groups(&findings);
+        assert_eq!(groups.len(), 1);
+        let lines = build_finding_group_lines(&groups[0], &Painter::new(false));
+        let score_value = 0.85_f32;
+        let score_text = format!("{score_value:.SCORE_DECIMALS$}");
+        let right = format!("b.md{LOCATION_SEPARATOR}7");
+        let expected = format!(
+            "{GROUP_INDENT}{GROUP_SCORE_PREFIX}{score_text}{GROUP_SCORE_SUFFIX}{COLUMN_GAP}{right}{COLUMN_GAP}{FINDING_ID_LABEL}first-id"
+        );
+        assert_eq!(lines[2], expected);
+    }
+
+    #[test]
+    fn groups_sort_by_severity_highest_score_rule_path_and_line() {
+        let findings = vec![
+            build_finding(
+                Severity::Warning,
+                RULE_NAMES_SKILL,
+                Some(0.70),
+                build_location("d.md", 1),
+                build_location("r.md", 1),
+                "high-group-low",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_AGENTS_SKILL,
+                Some(0.80),
+                build_location("b.md", 1),
+                build_location("r.md", 1),
+                "warning-agents-b",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_DUPLICATE,
+                None,
+                build_location("a.md", 1),
+                build_location("r.md", 1),
+                "warning-dup-none",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_NAMES_SKILL,
+                Some(0.95),
+                build_location("d.md", 1),
+                build_location("r.md", 1),
+                "high-group-high",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_SKILL_SKILL,
+                Some(0.90),
+                build_location("b.md", 1),
+                build_location("r.md", 1),
+                "warning-skill-b",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_SKILL_SKILL,
+                Some(0.90),
+                build_location("a.md", 5),
+                build_location("r.md", 1),
+                "warning-skill-a5",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_AGENTS_SKILL,
+                Some(0.90),
+                build_location("c.md", 2),
+                build_location("r.md", 1),
+                "warning-agents-c",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_SKILL_SKILL,
+                Some(0.90),
+                build_location("a.md", 2),
+                build_location("r.md", 1),
+                "warning-skill-a2",
+            ),
+            build_finding(
+                Severity::Error,
+                RULE_DUPLICATE,
+                None,
+                build_location("z.md", 1),
+                build_location("r.md", 1),
+                "error-dup-none",
+            ),
+            build_finding(
+                Severity::Warning,
+                RULE_NAMES_SKILL,
+                None,
+                build_location("a.md", 1),
+                build_location("r.md", 1),
+                "warning-names-none",
+            ),
+        ];
+        let groups = build_finding_groups(&findings);
+        let actual: Vec<GroupSummary<'_>> = groups
+            .iter()
+            .map(|group| {
+                (
+                    group.severity,
+                    get_group_score(group),
+                    group.rule,
+                    group.left_path,
+                    group.left_line,
+                    group.findings.len(),
+                )
+            })
+            .collect();
+        let expected = vec![
+            (Severity::Error, None, RULE_DUPLICATE, "z.md", 1, 1),
+            (
+                Severity::Warning,
+                Some(0.95),
+                RULE_NAMES_SKILL,
+                "d.md",
+                1,
+                2,
+            ),
+            (
+                Severity::Warning,
+                Some(0.90),
+                RULE_AGENTS_SKILL,
+                "c.md",
+                2,
+                1,
+            ),
+            (
+                Severity::Warning,
+                Some(0.90),
+                RULE_SKILL_SKILL,
+                "a.md",
+                2,
+                1,
+            ),
+            (
+                Severity::Warning,
+                Some(0.90),
+                RULE_SKILL_SKILL,
+                "a.md",
+                5,
+                1,
+            ),
+            (
+                Severity::Warning,
+                Some(0.90),
+                RULE_SKILL_SKILL,
+                "b.md",
+                1,
+                1,
+            ),
+            (
+                Severity::Warning,
+                Some(0.80),
+                RULE_AGENTS_SKILL,
+                "b.md",
+                1,
+                1,
+            ),
+            (Severity::Warning, None, RULE_DUPLICATE, "a.md", 1, 1),
+            (Severity::Warning, None, RULE_NAMES_SKILL, "a.md", 1, 1),
+        ];
+        assert_eq!(actual, expected);
     }
 }

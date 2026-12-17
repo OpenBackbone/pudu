@@ -2,28 +2,21 @@
 
 mod common;
 
-use common::constant::{FIXTURE_TREE_PATH, UNKNOWN_FIELD_CONFIG_PATH};
+use common::constant::{
+    ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, DUPLICATE_BLOCK,
+    FIXTURE_TREE_PATH, OTHER_AGENTS_PATH, SKILL_MENTION_BLOCK, SKILL_SOURCE, SUB_AGENTS_PATH,
+    UNKNOWN_FIELD_CONFIG_PATH,
+};
 use pudu::constant::{
     AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME, EMBEDDED_LABEL,
     ERRORS_LABEL, EXCERPT_INDENT, FILES_LABEL, FINDING_ID_LABEL, GROUP_INDENT,
-    GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX, NAMES_SKILL_LABEL, RULE_DUPLICATE,
-    RULE_NAMES_SKILL, SPACE, WARNINGS_LABEL,
+    GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX, LOCATION_SEPARATOR, NAMES_SKILL_LABEL,
+    PAIR_ARROW, RULE_DUPLICATE, RULE_NAMES_SKILL, SEVERITY_ERROR_LABEL, SPACE, WARNINGS_LABEL,
 };
 use pudu::markdown::normalize_text;
 use pudu::report::build_pair_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-const DUPLICATE_BLOCK: &str = "Shared duplicate rule appears in every unit here.";
-const SUB_AGENTS_PATH: &str = "sub/AGENTS.md";
-const OTHER_AGENTS_PATH: &str = "other/AGENTS.md";
-const SKILL_MENTION_BLOCK: &str =
-    "Use the skill alpha-skill and the skill beta-skill for pipeline work.";
-const ALPHA_SKILL_ID: &str = "alpha-skill";
-const BETA_SKILL_ID: &str = "beta-skill";
-const ALPHA_SKILL_PATH: &str = ".opencode/skills/alpha-skill/SKILL.md";
-const BETA_SKILL_PATH: &str = ".opencode/skills/beta-skill/SKILL.md";
-const SKILL_SOURCE: &str = "# Skill\n";
 
 fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_pudu"))
@@ -72,9 +65,13 @@ fn no_embed_check_reports_duplicates_and_skill_names() {
         .expect("run check");
     assert_eq!(output.status.code(), Some(1));
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("error  dup"));
-    assert!(stdout.contains("AGENTS.md:3"));
-    assert!(stdout.contains("error  names-skill"));
+    assert!(stdout.contains(&format!(
+        "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_DUPLICATE}"
+    )));
+    assert!(stdout.contains(&format!("{AGENTS_FILE_NAME}{LOCATION_SEPARATOR}3")));
+    assert!(stdout.contains(&format!(
+        "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_NAMES_SKILL}"
+    )));
     assert!(stdout.contains("names skill `alpha-skill`"));
 }
 
@@ -94,10 +91,10 @@ fn text_groups_duplicate_findings_from_same_first_location() {
     let normalized = normalize_text(DUPLICATE_BLOCK);
     let id = build_pair_id(&normalized, &normalized);
     let header = format!(
-        "error{COLUMN_GAP}{RULE_DUPLICATE}{COLUMN_GAP}{AGENTS_FILE_NAME}:1{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}{COLUMN_GAP}{FINDING_ID_LABEL}{id}"
+        "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_DUPLICATE}{COLUMN_GAP}{AGENTS_FILE_NAME}{LOCATION_SEPARATOR}1{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}{COLUMN_GAP}{FINDING_ID_LABEL}{id}"
     );
     let expected = format!(
-        "{header}\n{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n{GROUP_INDENT}{OTHER_AGENTS_PATH}:1\n{GROUP_INDENT}{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n{GROUP_INDENT}{SUB_AGENTS_PATH}:1\n{GROUP_INDENT}{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 3 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
+        "{header}\n{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n{GROUP_INDENT}{OTHER_AGENTS_PATH}{LOCATION_SEPARATOR}1\n{GROUP_INDENT}{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n{GROUP_INDENT}{SUB_AGENTS_PATH}{LOCATION_SEPARATOR}1\n{GROUP_INDENT}{EXCERPT_INDENT}{DUPLICATE_BLOCK}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 3 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
     );
     assert_eq!(stdout, expected);
     assert_eq!(stdout.matches(&id).count(), 1);
@@ -122,14 +119,14 @@ fn text_groups_skill_name_mentions_under_one_header_with_match_ids() {
     let alpha_excerpt = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{ALPHA_SKILL_ID}{BACKTICK}");
     let beta_excerpt = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{BETA_SKILL_ID}{BACKTICK}");
     let header = format!(
-        "error{COLUMN_GAP}{RULE_NAMES_SKILL}{COLUMN_GAP}{AGENTS_FILE_NAME}:1{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}"
+        "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_NAMES_SKILL}{COLUMN_GAP}{AGENTS_FILE_NAME}{LOCATION_SEPARATOR}1{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}"
     );
     let expected = format!(
-        "{header}\n{EXCERPT_INDENT}{SKILL_MENTION_BLOCK}\n{GROUP_INDENT}{ALPHA_SKILL_PATH}:1{COLUMN_GAP}{FINDING_ID_LABEL}{alpha_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{alpha_excerpt}\n{GROUP_INDENT}{BETA_SKILL_PATH}:1{COLUMN_GAP}{FINDING_ID_LABEL}{beta_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{beta_excerpt}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 1 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
+        "{header}\n{EXCERPT_INDENT}{SKILL_MENTION_BLOCK}\n{GROUP_INDENT}{ALPHA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{alpha_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{alpha_excerpt}\n{GROUP_INDENT}{BETA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{beta_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{beta_excerpt}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 1 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
     );
     assert_eq!(stdout, expected);
     assert_ne!(alpha_id, beta_id);
-    assert!(!stdout.contains('↔'));
+    assert!(!stdout.contains(PAIR_ARROW));
 }
 
 #[test]
