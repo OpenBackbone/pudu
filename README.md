@@ -20,7 +20,8 @@ cargo install --git https://github.com/OpenBackbone/pudu
 ```
 
 The first build downloads the ONNX Runtime binary. The first embedding run
-downloads the `bge-small-en-v1.5` model (about 130 MB).
+downloads the `bge-small-en-v1.5` model (about 130 MB). Vectors are cached under
+the user cache directory; `PUDU_CACHE_DIR` overrides it.
 
 ### Agent skill
 
@@ -54,39 +55,6 @@ error  names-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1  id 
 
 3 errors, 0 warnings (5 files, 8 blocks, 0 embedded)
 ```
-
-## How it works
-
-`pudu` walks the directory, nested repositories included. Each `AGENTS.md`
-forms a **unit** with the skills at its own level (matched by `skills_glob`,
-relative to the `AGENTS.md` directory). A skill with no `AGENTS.md` at its level
-is an **orphan**.
-
-```mermaid
-flowchart LR
-  subgraph unit["unit: repo/"]
-    A["repo/AGENTS.md"] -- owns --> S1["repo/.opencode/skills/*/SKILL.md"]
-  end
-  O["other/.opencode/skills/x/SKILL.md<br/>(no other/AGENTS.md)"] --> orphan([orphan])
-```
-
-Each file is split into blocks: paragraphs, list-item paragraphs, table rows
-and code blocks. Headings, frontmatter and blocks shorter than `min_words` are
-skipped. The blocks then go through the checks:
-
-```mermaid
-flowchart LR
-  F[Markdown files] --> B[blocks]
-  B --> D[exact match] --> R[errors]
-  B --> L[skill-name match] --> R
-  B --> E["embeddings<br/>(fastembed, CPU, cached)"] --> C[cosine similarity] --> AL{in allowlist?}
-  AL -- no --> W[warnings]
-  R & W --> OUT[report]
-```
-
-Embeddings use `bge-small-en-v1.5` through
-[fastembed](https://crates.io/crates/fastembed). Vectors are cached by content
-hash under the user cache directory; `PUDU_CACHE_DIR` overrides it.
 
 ## Checks
 
