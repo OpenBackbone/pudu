@@ -135,6 +135,21 @@ pub const FINDING_ID_LABEL: &str = "id ";
 /// Indentation of an excerpt line under a finding.
 pub const EXCERPT_INDENT: &str = "    ";
 
+/// Indentation of a match line under a grouped finding header.
+pub const GROUP_INDENT: &str = "  ";
+
+/// Prefix of the match count on a grouped finding header.
+pub const GROUP_MATCH_COUNT_PREFIX: &str = "(";
+
+/// Suffix of the match count on a grouped finding header.
+pub const GROUP_MATCH_COUNT_SUFFIX: &str = " matches)";
+
+/// Opening bracket around the score of a grouped match line.
+pub const GROUP_SCORE_PREFIX: &str = "[";
+
+/// Closing bracket around the score of a grouped match line.
+pub const GROUP_SCORE_SUFFIX: &str = "]";
+
 /// Indentation of a unit line in `scope` output.
 pub const UNIT_INDENT: &str = "  ";
 
