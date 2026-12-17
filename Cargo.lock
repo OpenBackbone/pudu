@@ -1716,6 +1716,7 @@ dependencies = [
 name = "pudu"
 version = "0.0.0"
 dependencies = [
+ "anstyle",
  "blake3",
  "clap",
  "comrak",

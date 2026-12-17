@@ -28,10 +28,15 @@ content hash under the user cache directory (`PUDU_CACHE_DIR` overrides it).
 ```text
 pudu [PATH]                    check PATH (default: current directory)
 pudu check [PATH] [--config FILE] [--format text|json] [--no-embed] [--deny-warnings]
+                               [--color auto|always|never]
 pudu scope [PATH]              print units, owned skills and orphans
 pudu init [PATH] [--force]     write the default pudu.toml
 pudu allow <ID> --reason TEXT [--path PATH]   accept a semantic finding
 ```
+
+Text output is colored when stdout is a terminal; `NO_COLOR` disables it and
+`--color auto|always|never` overrides the default (`auto`). JSON output is never
+colored.
 
 Exit codes: `0` clean, `1` errors (or warnings with `--deny-warnings`), `2`
 usage or runtime error. The first embedding run downloads the model (about
