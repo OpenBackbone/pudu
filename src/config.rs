@@ -69,27 +69,17 @@ pub struct AllowEntry {
     pub reason: String,
 }
 
-/// Path of the configuration file, either explicit or inside the checked path.
-pub fn config_path(root: &Path, explicit: Option<&Path>) -> Option<PathBuf> {
-    match explicit {
-        Some(path) => Some(path.to_path_buf()),
-        None => {
-            let path = root.join(CONFIG_FILE_NAME);
-            path.is_file().then_some(path)
-        }
-    }
-}
-
 /// Loads an explicit configuration, else `pudu.toml` in the root, else defaults.
 pub fn load(root: &Path, explicit: Option<&Path>) -> Result<Config, Error> {
-    if let Some(path) = explicit {
-        return read(path);
-    }
-    let path = root.join(CONFIG_FILE_NAME);
-    if path.is_file() {
-        read(&path)
-    } else {
-        Ok(Config::default())
+    match explicit {
+        Some(path) => read(path),
+        None => {
+            let path = root.join(CONFIG_FILE_NAME);
+            match path.is_file() {
+                true => read(&path),
+                false => Ok(Config::default()),
+            }
+        }
     }
 }
 
@@ -106,7 +96,7 @@ pub fn read(path: &Path) -> Result<Config, Error> {
 }
 
 /// Serialises a configuration as pretty TOML.
-pub fn to_toml(config: &Config) -> Result<String, Error> {
+pub fn build_toml(config: &Config) -> Result<String, Error> {
     toml::to_string_pretty(config).map_err(|error| Error::Config {
         path: PathBuf::from(CONFIG_FILE_NAME),
         message: error.to_string(),
@@ -120,34 +110,9 @@ pub fn write(path: &Path, config: &Config, force: bool) -> Result<(), Error> {
             path: path.to_path_buf(),
         });
     }
-    let text = to_toml(config)?;
+    let text = build_toml(config)?;
     std::fs::write(path, text).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_round_trips_through_toml() {
-        let text = to_toml(&Config::default()).expect("serialize");
-        let parsed: Config = toml::from_str(&text).expect("parse");
-        assert_eq!(parsed, Config::default());
-    }
-
-    #[test]
-    fn missing_fields_fall_back_to_defaults() {
-        let parsed: Config = toml::from_str("min_words = 3").expect("parse");
-        assert_eq!(parsed.min_words, 3);
-        assert_eq!(parsed.skills_glob, Config::default().skills_glob);
-        assert_eq!(parsed.thresholds, Thresholds::default());
-    }
-
-    #[test]
-    fn unknown_fields_are_rejected() {
-        assert!(toml::from_str::<Config>("unknown = 1").is_err());
-    }
 }

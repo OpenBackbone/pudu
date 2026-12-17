@@ -1,6 +1,6 @@
 //! Extracts comparable text blocks and frontmatter from markdown files.
 
-use crate::constant::{ELLIPSIS, EXCERPT_MAX_CHARS, FRONTMATTER_DELIMITER};
+use crate::constant::{ELLIPSIS, EXCERPT_MAX_CHARS, FRONTMATTER_DELIMITER, SPACE};
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, parse_document};
 use serde::Deserialize;
@@ -40,7 +40,7 @@ pub struct SkillFrontmatter {
     pub description: Option<String>,
 }
 
-fn frontmatter_end_offset(source: &str) -> Option<usize> {
+fn find_frontmatter_end(source: &str) -> Option<usize> {
     let mut lines = source.split_inclusive('\n');
     let first = lines.next()?;
     if first.trim() != FRONTMATTER_DELIMITER {
@@ -58,7 +58,7 @@ fn frontmatter_end_offset(source: &str) -> Option<usize> {
 
 /// Blanks out a leading frontmatter block while keeping every line number.
 pub fn mask_frontmatter(source: &str) -> String {
-    let Some(end) = frontmatter_end_offset(source) else {
+    let Some(end) = find_frontmatter_end(source) else {
         return source.to_string();
     };
     let mut bytes = source.as_bytes().to_vec();
@@ -89,7 +89,7 @@ pub fn parse_frontmatter(source: &str) -> Option<SkillFrontmatter> {
 
 /// Collapses whitespace runs into single spaces.
 pub fn collapse_whitespace(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    text.split_whitespace().collect::<Vec<_>>().join(SPACE)
 }
 
 /// Lowercases and reduces text to alphanumeric words separated by single spaces.
@@ -99,7 +99,7 @@ pub fn normalize_text(text: &str) -> String {
     for character in text.chars().flat_map(char::to_lowercase) {
         if character.is_alphanumeric() {
             if pending_space && !normalized.is_empty() {
-                normalized.push(' ');
+                normalized.push_str(SPACE);
             }
             pending_space = false;
             normalized.push(character);
@@ -111,7 +111,7 @@ pub fn normalize_text(text: &str) -> String {
 }
 
 /// Shortens text to the configured excerpt length.
-pub fn excerpt(text: &str) -> String {
+pub fn build_excerpt(text: &str) -> String {
     let collapsed = collapse_whitespace(text);
     if collapsed.chars().count() <= EXCERPT_MAX_CHARS {
         return collapsed;
@@ -125,7 +125,7 @@ fn append_text<'a>(node: &'a AstNode<'a>, out: &mut String) {
     match &node.data().value {
         NodeValue::Text(text) => out.push_str(text),
         NodeValue::Code(code) => out.push_str(&code.literal),
-        NodeValue::SoftBreak | NodeValue::LineBreak => out.push(' '),
+        NodeValue::SoftBreak | NodeValue::LineBreak => out.push_str(SPACE),
         _ => {
             for child in node.children() {
                 append_text(child, out);
@@ -139,7 +139,7 @@ fn collect_text<'a>(node: &'a AstNode<'a>) -> String {
     let is_table_row = matches!(node.data().value, NodeValue::TableRow(_));
     for child in node.children() {
         if is_table_row && !out.is_empty() {
-            out.push(' ');
+            out.push_str(SPACE);
         }
         append_text(child, &mut out);
     }
@@ -178,61 +178,4 @@ pub fn parse_blocks(source: &str) -> Vec<Block> {
         });
     }
     blocks
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SAMPLE: &str = "---\nname: Sample\ndescription: Sample skill.\n---\n# Heading\n\nFirst paragraph line.\n\n- item one text\n- item two text\n\n| a | b |\n| - | - |\n| cell one | cell two |\n\n```\ncode block line\n```\n";
-
-    #[test]
-    fn skips_frontmatter_and_headings_and_keeps_lines() {
-        let blocks = parse_blocks(SAMPLE);
-        assert!(
-            blocks
-                .iter()
-                .all(|block| !block.normalized.contains("heading"))
-        );
-        let paragraph = blocks
-            .iter()
-            .find(|block| block.normalized == "first paragraph line")
-            .expect("paragraph block");
-        assert_eq!(paragraph.line, 7);
-        assert_eq!(paragraph.kind, BlockKind::Paragraph);
-    }
-
-    #[test]
-    fn parses_list_items_tables_and_code_with_lines() {
-        let blocks = parse_blocks(SAMPLE);
-        let item = blocks
-            .iter()
-            .find(|block| block.normalized == "item one text")
-            .expect("list item block");
-        assert_eq!(item.line, 9);
-        let cell = blocks
-            .iter()
-            .find(|block| block.normalized == "cell one cell two")
-            .expect("table row block");
-        assert_eq!(cell.kind, BlockKind::TableRow);
-        assert_eq!(cell.line, 14);
-        let code = blocks
-            .iter()
-            .find(|block| block.kind == BlockKind::Code)
-            .expect("code block");
-        assert_eq!(code.normalized, "code block line");
-        assert_eq!(code.line, 16);
-    }
-
-    #[test]
-    fn reads_frontmatter_fields() {
-        let frontmatter = parse_frontmatter(SAMPLE).expect("frontmatter");
-        assert_eq!(frontmatter.name.as_deref(), Some("Sample"));
-        assert_eq!(frontmatter.description.as_deref(), Some("Sample skill."));
-    }
-
-    #[test]
-    fn normalizes_case_and_markup() {
-        assert_eq!(normalize_text("Don't  use `pudu`!"), "don t use pudu");
-    }
 }

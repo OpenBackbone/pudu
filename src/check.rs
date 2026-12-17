@@ -3,15 +3,16 @@
 use crate::Error;
 use crate::config::Config;
 use crate::constant::{
-    CONFIG_FILE_NAME, RULE_AGENTS_SKILL, RULE_DUPLICATE, RULE_NAMES_SKILL, RULE_SKILL_SKILL,
-    RULE_STALE_ALLOW,
+    BACKTICK, CONFIG_FILE_NAME, FIRST_LINE, NAMES_SKILL_LABEL, RULE_AGENTS_SKILL, RULE_DUPLICATE,
+    RULE_NAMES_SKILL, RULE_SKILL_SKILL, RULE_STALE_ALLOW, SKILL_WORD, SPACE,
 };
 use crate::discovery::{Scope, Unit, discover};
-use crate::embedding::{cosine_similarity, embed_unique};
+use crate::embedding::{compute_cosine_similarity, embed_unique};
 use crate::markdown::{
-    Block, BlockKind, SkillFrontmatter, excerpt, normalize_text, parse_blocks, parse_frontmatter,
+    Block, BlockKind, SkillFrontmatter, build_excerpt, normalize_text, parse_blocks,
+    parse_frontmatter,
 };
-use crate::report::{Finding, Location, Severity, pair_id};
+use crate::report::{Finding, Location, Severity, build_pair_id};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -43,7 +44,7 @@ pub struct Analysis {
 
 /// One block with the file it came from.
 #[derive(Debug, Clone)]
-struct BlockRef<'a> {
+struct BlockReference<'a> {
     path: &'a str,
     block: &'a Block,
 }
@@ -66,29 +67,29 @@ fn read_document(root: &Path, display: &str, config: &Config) -> Result<Document
     })
 }
 
-fn location(block_ref: &BlockRef<'_>) -> Location {
+fn build_location(block_reference: &BlockReference<'_>) -> Location {
     Location {
-        path: block_ref.path.to_string(),
-        line: block_ref.block.line,
+        path: block_reference.path.to_string(),
+        line: block_reference.block.line,
     }
 }
 
-fn block_finding(
+fn build_block_finding(
     rule: &'static str,
     severity: Severity,
     score: Option<f32>,
-    left: &BlockRef<'_>,
-    right: &BlockRef<'_>,
+    left: &BlockReference<'_>,
+    right: &BlockReference<'_>,
 ) -> Finding {
     Finding {
-        id: pair_id(&left.block.normalized, &right.block.normalized),
+        id: build_pair_id(&left.block.normalized, &right.block.normalized),
         rule,
         severity,
         score,
-        left: location(left),
-        right: location(right),
-        left_excerpt: excerpt(&left.block.text),
-        right_excerpt: excerpt(&right.block.text),
+        left: build_location(left),
+        right: build_location(right),
+        left_excerpt: build_excerpt(&left.block.text),
+        right_excerpt: build_excerpt(&right.block.text),
     }
 }
 
@@ -96,8 +97,8 @@ fn contains_phrase(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }
-    let padded_haystack = format!(" {haystack} ");
-    let padded_needle = format!(" {needle} ");
+    let padded_haystack = format!("{SPACE}{haystack}{SPACE}");
+    let padded_needle = format!("{SPACE}{needle}{SPACE}");
     padded_haystack.contains(&padded_needle)
 }
 
@@ -106,14 +107,14 @@ fn contains_phrase(haystack: &str, needle: &str) -> bool {
 /// a single word like `otti` is also a product name.
 fn mentions_skill(block: &Block, skill_id: &str) -> bool {
     let needle = normalize_text(skill_id);
-    if needle.contains(' ') {
+    if needle.contains(SPACE) {
         return contains_phrase(&block.normalized, &needle);
     }
-    contains_phrase(&block.normalized, &format!("skill {needle}"))
-        || contains_phrase(&block.normalized, &format!("{needle} skill"))
+    contains_phrase(&block.normalized, &format!("{SKILL_WORD}{SPACE}{needle}"))
+        || contains_phrase(&block.normalized, &format!("{needle}{SPACE}{SKILL_WORD}"))
 }
 
-fn skill_needles(unit: &Unit) -> Vec<(String, String)> {
+fn collect_skill_needles(unit: &Unit) -> Vec<(String, String)> {
     let mut needles: Vec<(String, String)> = Vec::new();
     for skill in &unit.skills {
         if !needles.iter().any(|(_, existing)| existing == &skill.id) {
@@ -123,12 +124,12 @@ fn skill_needles(unit: &Unit) -> Vec<(String, String)> {
     needles
 }
 
-fn duplicate_findings(docs: &BTreeMap<String, Document>) -> Vec<Finding> {
-    let mut seen: BTreeMap<&str, BlockRef<'_>> = BTreeMap::new();
+fn find_duplicates(documents: &BTreeMap<String, Document>) -> Vec<Finding> {
+    let mut seen: BTreeMap<&str, BlockReference<'_>> = BTreeMap::new();
     let mut findings = Vec::new();
-    for document in docs.values() {
+    for document in documents.values() {
         for block in &document.blocks {
-            let current = BlockRef {
+            let current = BlockReference {
                 path: &document.path,
                 block,
             };
@@ -136,7 +137,7 @@ fn duplicate_findings(docs: &BTreeMap<String, Document>) -> Vec<Finding> {
                 Some(first)
                     if first.path != current.path || first.block.line != current.block.line =>
                 {
-                    findings.push(block_finding(
+                    findings.push(build_block_finding(
                         RULE_DUPLICATE,
                         Severity::Error,
                         None,
@@ -154,23 +155,23 @@ fn duplicate_findings(docs: &BTreeMap<String, Document>) -> Vec<Finding> {
     findings
 }
 
-fn names_skill_findings(scope: &Scope, docs: &BTreeMap<String, Document>) -> Vec<Finding> {
+fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document>) -> Vec<Finding> {
     let mut findings = Vec::new();
     for unit in &scope.units {
-        let Some(agents) = docs.get(&unit.agents) else {
+        let Some(agents) = documents.get(&unit.agents) else {
             continue;
         };
-        for (skill_path, skill_id) in skill_needles(unit) {
+        for (skill_path, skill_id) in collect_skill_needles(unit) {
             for block in &agents.blocks {
                 if !mentions_skill(block, &skill_id) {
                     continue;
                 }
                 let skill_location = Location {
                     path: skill_path.clone(),
-                    line: 1,
+                    line: FIRST_LINE,
                 };
                 findings.push(Finding {
-                    id: pair_id(&block.normalized, &skill_id),
+                    id: build_pair_id(&block.normalized, &skill_id),
                     rule: RULE_NAMES_SKILL,
                     severity: Severity::Error,
                     score: None,
@@ -179,8 +180,10 @@ fn names_skill_findings(scope: &Scope, docs: &BTreeMap<String, Document>) -> Vec
                         line: block.line,
                     },
                     right: skill_location,
-                    left_excerpt: excerpt(&block.text),
-                    right_excerpt: format!("names skill `{skill_id}`"),
+                    left_excerpt: build_excerpt(&block.text),
+                    right_excerpt: format!(
+                        "{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{skill_id}{BACKTICK}"
+                    ),
                 });
             }
         }
@@ -188,54 +191,56 @@ fn names_skill_findings(scope: &Scope, docs: &BTreeMap<String, Document>) -> Vec
     findings
 }
 
-fn non_code_blocks<'a>(docs: &'a BTreeMap<String, Document>) -> Vec<BlockRef<'a>> {
+fn collect_semantic_blocks(documents: &BTreeMap<String, Document>) -> Vec<BlockReference<'_>> {
     let mut blocks = Vec::new();
-    for document in docs.values() {
+    for document in documents.values() {
         for block in &document.blocks {
-            if block.kind != BlockKind::Code {
-                blocks.push(BlockRef {
-                    path: &document.path,
-                    block,
-                });
+            if block.kind == BlockKind::Code {
+                continue;
             }
+            blocks.push(BlockReference {
+                path: &document.path,
+                block,
+            });
         }
     }
     blocks
 }
 
-fn blocks_of<'a>(document: &'a Document) -> Vec<BlockRef<'a>> {
+fn collect_document_semantic_blocks(document: &Document) -> Vec<BlockReference<'_>> {
     document
         .blocks
         .iter()
         .filter(|block| block.kind != BlockKind::Code)
-        .map(|block| BlockRef {
+        .map(|block| BlockReference {
             path: &document.path,
             block,
         })
         .collect()
 }
 
-fn similarity_finding(
+fn build_similarity_finding(
     rule: &'static str,
     score: f32,
-    left: &BlockRef<'_>,
-    right: &BlockRef<'_>,
+    left: &BlockReference<'_>,
+    right: &BlockReference<'_>,
 ) -> Finding {
-    block_finding(rule, Severity::Warning, Some(score), left, right)
+    build_block_finding(rule, Severity::Warning, Some(score), left, right)
 }
 
-fn semantic_findings(
+fn find_semantic_findings(
     scope: &Scope,
-    docs: &BTreeMap<String, Document>,
+    documents: &BTreeMap<String, Document>,
     config: &Config,
 ) -> Result<(Vec<Finding>, Vec<Finding>, usize), Error> {
-    let blocks = non_code_blocks(docs);
+    let blocks = collect_semantic_blocks(documents);
     let mut texts: Vec<String> = Vec::new();
-    for block_ref in &blocks {
-        let text = block_ref.block.normalized.clone();
-        if !texts.contains(&text) {
-            texts.push(text);
+    for block_reference in &blocks {
+        let text = block_reference.block.normalized.clone();
+        if texts.contains(&text) {
+            continue;
         }
+        texts.push(text);
     }
     let vectors = embed_unique(&texts)?;
     let embedded_blocks = texts.len();
@@ -244,9 +249,9 @@ fn semantic_findings(
     let mut used_allow: BTreeSet<String> = BTreeSet::new();
     let mut warnings: Vec<Finding> = Vec::new();
 
-    let score = |left_norm: &str, right_norm: &str| -> f32 {
-        match (vectors.get(left_norm), vectors.get(right_norm)) {
-            (Some(left), Some(right)) => cosine_similarity(left, right),
+    let score = |left_normalized: &str, right_normalized: &str| -> f32 {
+        match (vectors.get(left_normalized), vectors.get(right_normalized)) {
+            (Some(left), Some(right)) => compute_cosine_similarity(left, right),
             _ => 0.0,
         }
     };
@@ -258,80 +263,81 @@ fn semantic_findings(
         warnings.push(finding);
     };
 
-    // Skill <-> skill across every skill file in the tree.
-    let skill_docs: Vec<(&Document, Vec<BlockRef<'_>>)> = scope
+    let skill_documents: Vec<(&Document, Vec<BlockReference<'_>>)> = scope
         .units
         .iter()
         .flat_map(|unit| unit.skills.iter().map(|skill| skill.path.as_str()))
         .chain(scope.orphans.iter().map(|skill| skill.path.as_str()))
         .filter_map(|path| {
-            docs.get(path)
-                .map(|document| (document, blocks_of(document)))
+            documents
+                .get(path)
+                .map(|document| (document, collect_document_semantic_blocks(document)))
         })
         .collect();
-    for first_index in 0..skill_docs.len() {
-        for second_index in (first_index + 1)..skill_docs.len() {
-            let (_, first_blocks) = &skill_docs[first_index];
-            let (_, second_blocks) = &skill_docs[second_index];
+    for first_index in 0..skill_documents.len() {
+        for second_index in (first_index + 1)..skill_documents.len() {
+            let (_, first_blocks) = &skill_documents[first_index];
+            let (_, second_blocks) = &skill_documents[second_index];
             for left in first_blocks {
                 for right in second_blocks {
                     let similarity = score(&left.block.normalized, &right.block.normalized);
                     if similarity < config.thresholds.skill_skill {
                         continue;
                     }
-                    let finding = similarity_finding(RULE_SKILL_SKILL, similarity, left, right);
+                    let finding =
+                        build_similarity_finding(RULE_SKILL_SKILL, similarity, left, right);
                     record(finding, &mut used_allow);
                 }
             }
         }
     }
 
-    // Each unit's AGENTS.md <-> its own skills only.
     for unit in &scope.units {
-        let Some(agents) = docs.get(&unit.agents) else {
+        let Some(agents) = documents.get(&unit.agents) else {
             continue;
         };
-        let agents_blocks = blocks_of(agents);
+        let agents_blocks = collect_document_semantic_blocks(agents);
         for skill in &unit.skills {
-            let Some(skill_doc) = docs.get(&skill.path) else {
+            let Some(skill_document) = documents.get(&skill.path) else {
                 continue;
             };
-            for right in blocks_of(skill_doc) {
+            for right in collect_document_semantic_blocks(skill_document) {
                 for left in &agents_blocks {
                     let similarity = score(&left.block.normalized, &right.block.normalized);
                     if similarity < config.thresholds.agents_skill {
                         continue;
                     }
-                    let finding = similarity_finding(RULE_AGENTS_SKILL, similarity, left, &right);
+                    let finding =
+                        build_similarity_finding(RULE_AGENTS_SKILL, similarity, left, &right);
                     record(finding, &mut used_allow);
                 }
             }
         }
     }
 
-    let mut stale = Vec::new();
+    let mut stale_findings = Vec::new();
     for entry in &config.allow {
         if used_allow.contains(&entry.id) {
             continue;
         }
-        stale.push(Finding {
-            id: pair_id(&entry.id, RULE_STALE_ALLOW),
+        stale_findings.push(Finding {
+            id: build_pair_id(&entry.id, RULE_STALE_ALLOW),
             rule: RULE_STALE_ALLOW,
             severity: Severity::Warning,
             score: None,
             left: Location {
                 path: CONFIG_FILE_NAME.to_string(),
-                line: 1,
+                line: FIRST_LINE,
             },
             right: Location {
                 path: CONFIG_FILE_NAME.to_string(),
-                line: 1,
+                line: FIRST_LINE,
             },
             left_excerpt: entry.id.clone(),
-            right_excerpt: excerpt(&entry.reason),
+            right_excerpt: build_excerpt(&entry.reason),
         });
     }
-    Ok((warnings, stale, embedded_blocks))
+    Ok((warnings, stale_findings, embedded_blocks))
 }
 
 fn sort_findings(findings: &mut [Finding]) {
@@ -339,7 +345,7 @@ fn sort_findings(findings: &mut [Finding]) {
         left.severity
             .cmp(&right.severity)
             .then_with(|| match (left.score, right.score) {
-                (Some(a), Some(b)) => b.total_cmp(&a),
+                (Some(left_score), Some(right_score)) => right_score.total_cmp(&left_score),
                 _ => std::cmp::Ordering::Equal,
             })
             .then_with(|| left.rule.cmp(right.rule))
@@ -353,34 +359,38 @@ fn sort_findings(findings: &mut [Finding]) {
 /// Runs every check against the workspace rooted at `root`.
 pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Error> {
     let scope = discover(root, config)?;
-    let mut docs: BTreeMap<String, Document> = BTreeMap::new();
+    let mut documents: BTreeMap<String, Document> = BTreeMap::new();
     for unit in &scope.units {
-        docs.insert(
+        documents.insert(
             unit.agents.clone(),
             read_document(root, &unit.agents, config)?,
         );
         for skill in &unit.skills {
-            docs.insert(
+            documents.insert(
                 skill.path.clone(),
                 read_document(root, &skill.path, config)?,
             );
         }
     }
     for skill in &scope.orphans {
-        docs.insert(
+        documents.insert(
             skill.path.clone(),
             read_document(root, &skill.path, config)?,
         );
     }
 
-    let mut findings = duplicate_findings(&docs);
-    findings.extend(names_skill_findings(&scope, &docs));
-    let files = docs.len();
-    let blocks = docs.values().map(|document| document.blocks.len()).sum();
+    let mut findings = find_duplicates(&documents);
+    findings.extend(find_skill_name_mentions(&scope, &documents));
+    let files = documents.len();
+    let blocks = documents
+        .values()
+        .map(|document| document.blocks.len())
+        .sum();
     let embedded_blocks = match embed {
         true => {
-            let (mut warnings, stale, embedded_blocks) = semantic_findings(&scope, &docs, config)?;
-            findings.extend(stale);
+            let (mut warnings, stale_findings, embedded_blocks) =
+                find_semantic_findings(&scope, &documents, config)?;
+            findings.extend(stale_findings);
             findings.append(&mut warnings);
             embedded_blocks
         }
@@ -400,7 +410,7 @@ pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Er
 mod tests {
     use super::*;
 
-    fn block(text: &str) -> Block {
+    fn build_block(text: &str) -> Block {
         Block {
             line: 1,
             kind: BlockKind::Paragraph,
@@ -413,21 +423,27 @@ mod tests {
     #[test]
     fn hyphenated_skill_id_matches_as_phrase() {
         assert!(mentions_skill(
-            &block("Run the gitea-git steps."),
+            &build_block("Run the gitea-git steps."),
             "gitea-git"
         ));
-        assert!(!mentions_skill(&block("Run the other steps."), "gitea-git"));
+        assert!(!mentions_skill(
+            &build_block("Run the other steps."),
+            "gitea-git"
+        ));
     }
 
     #[test]
     fn single_word_skill_id_needs_the_word_skill() {
         assert!(!mentions_skill(
-            &block("Consume Otti as a release."),
+            &build_block("Consume Otti as a release."),
             "otti"
         ));
-        assert!(mentions_skill(&block("Use the skill otti first."), "otti"));
         assert!(mentions_skill(
-            &block("The otti skill explains it."),
+            &build_block("Use the skill otti first."),
+            "otti"
+        ));
+        assert!(mentions_skill(
+            &build_block("The otti skill explains it."),
             "otti"
         ));
     }

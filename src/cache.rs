@@ -18,7 +18,7 @@ struct CacheFile {
 }
 
 impl CacheFile {
-    fn empty() -> Self {
+    fn build_empty() -> Self {
         Self {
             model: EMBEDDING_MODEL_ID.to_string(),
             dimensions: EMBEDDING_DIMENSIONS,
@@ -35,7 +35,7 @@ pub struct EmbeddingCache {
 }
 
 /// Key of one block in the embedding cache.
-pub fn embedding_key(text: &str) -> String {
+pub fn build_embedding_key(text: &str) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(EMBEDDING_MODEL_ID.as_bytes());
     hasher.update(HASH_PART_SEPARATOR.as_bytes());
@@ -43,8 +43,8 @@ pub fn embedding_key(text: &str) -> String {
     hasher.finalize().to_hex().to_string()
 }
 
-/// Resolves the cache directory from the environment or the user cache dir.
-pub fn resolve_cache_dir() -> Result<PathBuf, Error> {
+/// Resolves the cache directory from the environment or the user cache directory.
+pub fn resolve_cache_directory() -> Result<PathBuf, Error> {
     if let Some(value) = std::env::var_os(CACHE_DIR_ENV) {
         return Ok(PathBuf::from(value));
     }
@@ -55,7 +55,7 @@ pub fn resolve_cache_dir() -> Result<PathBuf, Error> {
 impl EmbeddingCache {
     /// Opens the cache in the resolved cache directory, discarding stale formats.
     pub fn open() -> Result<Self, Error> {
-        let directory = resolve_cache_dir()?;
+        let directory = resolve_cache_directory()?;
         let path = directory.join(EMBEDDING_CACHE_FILE_NAME);
         let file = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice::<CacheFile>(&bytes)
@@ -63,26 +63,26 @@ impl EmbeddingCache {
                 .filter(|file| {
                     file.model == EMBEDDING_MODEL_ID && file.dimensions == EMBEDDING_DIMENSIONS
                 })
-                .unwrap_or_else(CacheFile::empty),
-            Err(_) => CacheFile::empty(),
+                .unwrap_or_else(CacheFile::build_empty),
+            Err(_) => CacheFile::build_empty(),
         };
         Ok(Self { directory, file })
     }
 
     /// Directory where the embedding model files are cached.
-    pub fn model_dir(&self) -> PathBuf {
+    pub fn get_model_directory(&self) -> PathBuf {
         self.directory.join(MODEL_CACHE_DIR_NAME)
     }
 
     /// Returns the cached vector for a normalised text.
     pub fn get(&self, text: &str) -> Option<&[f32]> {
-        let key = embedding_key(text);
+        let key = build_embedding_key(text);
         self.file.vectors.get(&key).map(Vec::as_slice)
     }
 
     /// Stores the vector of a normalised text.
     pub fn insert(&mut self, text: &str, vector: Vec<f32>) {
-        self.file.vectors.insert(embedding_key(text), vector);
+        self.file.vectors.insert(build_embedding_key(text), vector);
     }
 
     /// Writes the cache atomically so a crashed run never truncates it.

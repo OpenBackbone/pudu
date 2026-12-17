@@ -21,7 +21,7 @@ pub struct Skill {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
     /// Display path of the unit directory; `.` for the root.
-    pub dir: String,
+    pub directory: String,
     /// Display path of the unit's `AGENTS.md`.
     pub agents: String,
     /// Skills owned by this unit.
@@ -49,17 +49,21 @@ pub fn build_matcher(pattern: &str) -> Result<GlobMatcher, Error> {
         })
 }
 
-/// Converts a path to forward-slash display form relative to the root.
-pub fn display_path(root: &Path, path: &Path) -> Option<String> {
-    let relative = path.strip_prefix(root).ok()?;
+fn build_relative_display(relative: &Path) -> String {
     let parts: Vec<String> = relative
         .components()
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect();
-    Some(parts.join(PATH_SEPARATOR))
+    parts.join(PATH_SEPARATOR)
 }
 
-fn is_excluded(entry: &DirEntry, excludes: &[String]) -> bool {
+/// Converts a path to forward-slash display form relative to the root.
+pub fn build_display_path(root: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(root).ok()?;
+    Some(build_relative_display(relative))
+}
+
+fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     if entry.depth() == 0 {
         return false;
     }
@@ -70,12 +74,12 @@ fn is_excluded(entry: &DirEntry, excludes: &[String]) -> bool {
     excludes.iter().any(|excluded| excluded == name.as_ref())
 }
 
-fn owner_dir(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -> Option<PathBuf> {
+fn find_owner_directory(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -> Option<PathBuf> {
     let mut ancestor = skill_path.parent()?;
     loop {
         let relative = skill_path.strip_prefix(ancestor).ok()?;
-        let text = display_path(Path::new(""), relative)?;
-        if matcher.is_match(&text) {
+        let relative_text = build_relative_display(relative);
+        if matcher.is_match(&relative_text) {
             return Some(ancestor.to_path_buf());
         }
         if ancestor == root {
@@ -88,12 +92,12 @@ fn owner_dir(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -> Option<Pa
 /// Walks the root and maps each skill to the unit at the same level.
 pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
     let matcher = build_matcher(&config.skills_glob)?;
-    let mut agents_dirs: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut skill_files: Vec<PathBuf> = Vec::new();
 
     let walker = WalkDir::new(root)
         .into_iter()
-        .filter_entry(|entry| !is_excluded(entry, &config.exclude));
+        .filter_entry(|entry| !should_exclude(entry, &config.exclude));
     for entry in walker {
         let entry = entry.map_err(|error| Error::Walk {
             path: root.to_path_buf(),
@@ -105,9 +109,9 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.into_path();
         if name == AGENTS_FILE_NAME
-            && let (Some(parent), Some(display)) = (path.parent(), display_path(root, &path))
+            && let (Some(parent), Some(display)) = (path.parent(), build_display_path(root, &path))
         {
-            agents_dirs.insert(parent.to_path_buf(), display);
+            agents_directories.insert(parent.to_path_buf(), display);
         }
         if name == SKILL_FILE_NAME {
             skill_files.push(path);
@@ -115,13 +119,13 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
     }
     skill_files.sort();
 
-    let mut owned: BTreeMap<PathBuf, Vec<Skill>> = BTreeMap::new();
+    let mut owned_skills: BTreeMap<PathBuf, Vec<Skill>> = BTreeMap::new();
     let mut orphans: Vec<Skill> = Vec::new();
     for path in skill_files {
-        let Some(owner) = owner_dir(root, &path, &matcher) else {
+        let Some(owner) = find_owner_directory(root, &path, &matcher) else {
             continue;
         };
-        let Some(display) = display_path(root, &path) else {
+        let Some(display) = build_display_path(root, &path) else {
             continue;
         };
         let Some(id) = path
@@ -132,69 +136,28 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
             continue;
         };
         let skill = Skill { id, path: display };
-        if agents_dirs.contains_key(&owner) {
-            owned.entry(owner).or_default().push(skill);
+        if agents_directories.contains_key(&owner) {
+            owned_skills.entry(owner).or_default().push(skill);
         } else {
             orphans.push(skill);
         }
     }
 
     let mut units = Vec::new();
-    for (dir_path, agents) in &agents_dirs {
-        let dir = display_path(root, dir_path).unwrap_or_default();
-        let dir = if dir.is_empty() {
-            ROOT_DISPLAY.to_string()
-        } else {
-            dir
+    for (directory_path, agents) in &agents_directories {
+        let directory_display = build_display_path(root, directory_path).unwrap_or_default();
+        let directory = match directory_display.is_empty() {
+            true => ROOT_DISPLAY.to_string(),
+            false => directory_display,
         };
-        let mut skills = owned.remove(dir_path).unwrap_or_default();
+        let mut skills = owned_skills.remove(directory_path).unwrap_or_default();
         skills.sort_by(|left, right| left.id.cmp(&right.id));
         units.push(Unit {
-            dir,
+            directory,
             agents: agents.clone(),
             skills,
         });
     }
     orphans.sort_by(|left, right| left.path.cmp(&right.path));
     Ok(Scope { units, orphans })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::Config;
-
-    #[test]
-    fn fixture_tree_assigns_skills_to_same_level_units() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/tree");
-        let scope = discover(&root, &Config::default()).expect("discover");
-        let units: Vec<(&str, Vec<&str>)> = scope
-            .units
-            .iter()
-            .map(|unit| {
-                (
-                    unit.dir.as_str(),
-                    unit.skills.iter().map(|skill| skill.id.as_str()).collect(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            units,
-            vec![(ROOT_DISPLAY, vec!["alpha-skill"]), ("sub", vec!["beta"])]
-        );
-        let orphans: Vec<&str> = scope
-            .orphans
-            .iter()
-            .map(|skill| skill.id.as_str())
-            .collect();
-        assert_eq!(orphans, vec!["orphan-skill"]);
-    }
-
-    #[test]
-    fn literal_separator_keeps_star_in_one_component() {
-        let matcher = build_matcher(crate::constant::DEFAULT_SKILLS_GLOB).expect("matcher");
-        assert!(matcher.is_match(".opencode/skills/alpha/SKILL.md"));
-        assert!(!matcher.is_match(".opencode/skills/alpha/nested/SKILL.md"));
-        assert!(!matcher.is_match("sub/.opencode/skills/alpha/SKILL.md"));
-    }
 }

@@ -4,8 +4,12 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use pudu::check::{Analysis, analyze};
 use pudu::config::{self, AllowEntry, Config};
 use pudu::constant::{
-    CONFIG_FILE_NAME, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, PACKAGE_NAME, PAIR_ARROW,
-    SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER,
+    ALLOW_EXISTS_PREFIX, ALLOW_WROTE_CONNECTOR, ALLOW_WROTE_PREFIX, BLOCKS_LABEL,
+    CANNOT_ENCODE_JSON_MESSAGE, CLI_ABOUT, COLUMN_GAP, CONFIG_FILE_NAME, EMBEDDED_LABEL,
+    ERROR_PREFIX, ERRORS_LABEL, EXCERPT_INDENT, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, FILES_LABEL,
+    FINDING_ID_LABEL, INIT_WROTE_PREFIX, LOCATION_SEPARATOR, PACKAGE_NAME, PAIR_ARROW,
+    PATH_ARGUMENT_NAME, ROOT_DISPLAY, SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER, SCORE_DECIMALS,
+    SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, UNIT_INDENT, WARNINGS_LABEL,
 };
 use pudu::discovery::{Scope, discover};
 use pudu::report::{Finding, Severity};
@@ -27,7 +31,7 @@ enum Format {
 #[derive(Debug, Clone, Args)]
 struct CheckArgs {
     /// Directory to check; defaults to the current directory.
-    #[arg(value_name = "PATH", default_value = ".")]
+    #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
     path: PathBuf,
     /// Configuration file; defaults to PATH/pudu.toml when present.
     #[arg(long)]
@@ -44,7 +48,7 @@ struct CheckArgs {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = PACKAGE_NAME, version, about = "Check AGENTS.md files and skills for repeated rules")]
+#[command(name = PACKAGE_NAME, version, about = CLI_ABOUT)]
 #[command(args_conflicts_with_subcommands = true)]
 struct Cli {
     /// Check a directory; same as `pudu check`.
@@ -62,13 +66,13 @@ enum Command {
     /// Print the units, their owned skills and the orphan skills.
     Scope {
         /// Directory to inspect; defaults to the current directory.
-        #[arg(value_name = "PATH", default_value = ".")]
+        #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
         path: PathBuf,
     },
     /// Write the default pudu.toml.
     Init {
         /// Directory to write pudu.toml into.
-        #[arg(value_name = "PATH", default_value = ".")]
+        #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
         path: PathBuf,
         /// Replace an existing pudu.toml.
         #[arg(long)]
@@ -82,7 +86,7 @@ enum Command {
         #[arg(long)]
         reason: String,
         /// Directory whose pudu.toml is edited.
-        #[arg(long, default_value = ".")]
+        #[arg(long, default_value = ROOT_DISPLAY)]
         path: PathBuf,
     },
 }
@@ -97,12 +101,12 @@ struct Summary {
 }
 
 #[derive(Debug, Serialize)]
-struct JsonReport {
-    findings: Vec<Finding>,
-    summary: Summary,
+struct JsonReport<'a> {
+    findings: &'a [Finding],
+    summary: &'a Summary,
 }
 
-fn counts(analysis: &Analysis) -> Summary {
+fn build_summary(analysis: &Analysis) -> Summary {
     let errors = analysis
         .findings
         .iter()
@@ -121,44 +125,38 @@ fn counts(analysis: &Analysis) -> Summary {
 fn print_text_findings(findings: &[Finding], summary: &Summary) {
     for finding in findings {
         let severity = match finding.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
+            Severity::Error => SEVERITY_ERROR_LABEL,
+            Severity::Warning => SEVERITY_WARNING_LABEL,
         };
         let score = match finding.score {
-            Some(value) => format!("{value:.2} "),
+            Some(value) => format!("{value:.SCORE_DECIMALS$}{COLUMN_GAP}"),
             None => String::new(),
         };
         println!(
-            "{severity}  {}  {score}{}:{} {PAIR_ARROW} {}:{}  id {}",
-            finding.rule,
-            finding.left.path,
-            finding.left.line,
-            finding.right.path,
-            finding.right.line,
-            finding.id
+            "{severity}{COLUMN_GAP}{rule}{COLUMN_GAP}{score}{left_path}{LOCATION_SEPARATOR}{left_line}{PAIR_ARROW}{right_path}{LOCATION_SEPARATOR}{right_line}{COLUMN_GAP}{FINDING_ID_LABEL}{id}",
+            rule = finding.rule,
+            left_path = finding.left.path,
+            left_line = finding.left.line,
+            right_path = finding.right.path,
+            right_line = finding.right.line,
+            id = finding.id,
         );
-        println!("    {}", finding.left_excerpt);
-        println!("    {}", finding.right_excerpt);
+        println!("{EXCERPT_INDENT}{}", finding.left_excerpt);
+        println!("{EXCERPT_INDENT}{}", finding.right_excerpt);
     }
     if !findings.is_empty() {
         println!();
     }
     println!(
-        "{} errors, {} warnings ({} files, {} blocks, {} embedded)",
+        "{} {ERRORS_LABEL}, {} {WARNINGS_LABEL} ({} {FILES_LABEL}, {} {BLOCKS_LABEL}, {} {EMBEDDED_LABEL})",
         summary.errors, summary.warnings, summary.files, summary.blocks, summary.embedded_blocks
     );
 }
 
 fn print_json(analysis: &Analysis, summary: &Summary) -> Result<(), serde_json::Error> {
     let report = JsonReport {
-        findings: analysis.findings.clone(),
-        summary: Summary {
-            errors: summary.errors,
-            warnings: summary.warnings,
-            files: summary.files,
-            blocks: summary.blocks,
-            embedded_blocks: summary.embedded_blocks,
-        },
+        findings: &analysis.findings,
+        summary,
     };
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
@@ -168,12 +166,12 @@ fn run_check(args: &CheckArgs) -> Result<u8, pudu::Error> {
     let root = &args.path;
     let config = config::load(root, args.config.as_deref())?;
     let analysis = analyze(root, &config, !args.no_embed)?;
-    let summary = counts(&analysis);
+    let summary = build_summary(&analysis);
     match args.format {
         Format::Text => print_text_findings(&analysis.findings, &summary),
         Format::Json => {
             if let Err(error) = print_json(&analysis, &summary) {
-                eprintln!("pudu: cannot encode json: {error}");
+                eprintln!("{ERROR_PREFIX}{CANNOT_ENCODE_JSON_MESSAGE}{error}");
                 return Ok(EXIT_ERROR);
             }
         }
@@ -185,14 +183,14 @@ fn run_check(args: &CheckArgs) -> Result<u8, pudu::Error> {
 fn print_scope(scope: &Scope) {
     println!("{SCOPE_UNITS_HEADER}");
     for unit in &scope.units {
-        println!("  {}  {}", unit.dir, unit.agents);
+        println!("{UNIT_INDENT}{}{COLUMN_GAP}{}", unit.directory, unit.agents);
         for skill in &unit.skills {
-            println!("    {}  {}", skill.id, skill.path);
+            println!("{SKILL_INDENT}{}{COLUMN_GAP}{}", skill.id, skill.path);
         }
     }
     println!("{SCOPE_ORPHANS_HEADER}");
     for skill in &scope.orphans {
-        println!("  {}  {}", skill.id, skill.path);
+        println!("{UNIT_INDENT}{}{COLUMN_GAP}{}", skill.id, skill.path);
     }
 }
 
@@ -206,7 +204,7 @@ fn run_scope(path: &Path) -> Result<u8, pudu::Error> {
 fn run_init(path: &Path, force: bool) -> Result<u8, pudu::Error> {
     let target = path.join(CONFIG_FILE_NAME);
     config::write(&target, &Config::default(), force)?;
-    println!("wrote {}", target.display());
+    println!("{INIT_WROTE_PREFIX}{}", target.display());
     Ok(EXIT_OK)
 }
 
@@ -214,7 +212,7 @@ fn run_allow(path: &Path, id: &str, reason: &str) -> Result<u8, pudu::Error> {
     let target = path.join(CONFIG_FILE_NAME);
     let mut config = config::load(path, None)?;
     if config.allow.iter().any(|entry| entry.id == id) {
-        println!("already allowed: {id}");
+        println!("{ALLOW_EXISTS_PREFIX}{id}");
         return Ok(EXIT_OK);
     }
     config.allow.push(AllowEntry {
@@ -222,7 +220,10 @@ fn run_allow(path: &Path, id: &str, reason: &str) -> Result<u8, pudu::Error> {
         reason: reason.to_string(),
     });
     config::write(&target, &config, true)?;
-    println!("allowed {id} in {}", target.display());
+    println!(
+        "{ALLOW_WROTE_PREFIX}{id}{ALLOW_WROTE_CONNECTOR}{}",
+        target.display()
+    );
     Ok(EXIT_OK)
 }
 
@@ -238,7 +239,7 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            eprintln!("pudu: {error}");
+            eprintln!("{ERROR_PREFIX}{error}");
             ExitCode::from(EXIT_ERROR)
         }
     }

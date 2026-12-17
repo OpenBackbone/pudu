@@ -44,7 +44,7 @@ pub struct Finding {
 }
 
 /// Hashes two normalised blocks into an order-independent finding id.
-pub fn pair_id(first: &str, second: &str) -> String {
+pub fn build_pair_id(first: &str, second: &str) -> String {
     let (low, high) = if first <= second {
         (first, second)
     } else {

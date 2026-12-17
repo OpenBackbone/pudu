@@ -2,6 +2,8 @@
 
 mod common;
 
+use common::constant::FIXTURE_TREE_PATH;
+use pudu::constant::CONFIG_FILE_NAME;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -11,7 +13,7 @@ fn binary() -> Command {
 
 fn fixture_tree() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("temp dir");
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/tree");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
     common::copy_tree(&fixture, directory.path());
     directory
 }
@@ -72,16 +74,16 @@ fn json_format_has_findings_and_summary() {
 #[test]
 fn init_writes_default_config_and_allow_appends_entry() {
     let directory = fixture_tree();
-    let config_path: PathBuf = directory.path().join("pudu.toml");
+    let config_file: PathBuf = directory.path().join(CONFIG_FILE_NAME);
     let init = binary()
         .arg("init")
         .arg(directory.path())
         .output()
         .expect("run init");
     assert!(init.status.success());
-    assert!(config_path.is_file());
+    assert!(config_file.is_file());
     let parsed: pudu::config::Config =
-        toml::from_str(&std::fs::read_to_string(&config_path).expect("read config"))
+        toml::from_str(&std::fs::read_to_string(&config_file).expect("read config"))
             .expect("parse config");
     assert_eq!(parsed, pudu::config::Config::default());
 
@@ -104,7 +106,7 @@ fn init_writes_default_config_and_allow_appends_entry() {
         .expect("run allow");
     assert!(allow.status.success());
     let parsed: pudu::config::Config =
-        toml::from_str(&std::fs::read_to_string(&config_path).expect("read config"))
+        toml::from_str(&std::fs::read_to_string(&config_file).expect("read config"))
             .expect("parse config");
     assert_eq!(parsed.allow.len(), 1);
     assert_eq!(parsed.allow[0].id, finding_id);

@@ -1,4 +1,7 @@
 //! Helpers shared by integration tests.
+#![allow(dead_code)]
+
+pub mod constant;
 
 use std::fs;
 use std::path::Path;
