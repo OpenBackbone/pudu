@@ -8,6 +8,7 @@ pub mod discovery;
 pub mod embedding;
 pub mod markdown;
 pub mod report;
+pub mod style;
 
 use std::path::PathBuf;
 

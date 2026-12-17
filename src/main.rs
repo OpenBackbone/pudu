@@ -9,10 +9,13 @@ use pudu::constant::{
     ERROR_PREFIX, ERRORS_LABEL, EXCERPT_INDENT, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, FILES_LABEL,
     FINDING_ID_LABEL, INIT_WROTE_PREFIX, LOCATION_SEPARATOR, PACKAGE_NAME, PAIR_ARROW,
     PATH_ARGUMENT_NAME, ROOT_DISPLAY, SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER, SCORE_DECIMALS,
-    SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, UNIT_INDENT, WARNINGS_LABEL,
+    SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, STYLE_DIM, STYLE_ERROR,
+    STYLE_HEADER, STYLE_ORPHAN, STYLE_PATH, STYLE_RULE, STYLE_SCORE, STYLE_SUCCESS, STYLE_WARNING,
+    UNIT_INDENT, WARNINGS_LABEL,
 };
 use pudu::discovery::{Scope, discover};
 use pudu::report::{Finding, Severity};
+use pudu::style::{ColorMode, Painter};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -57,6 +60,9 @@ struct Cli {
     /// Subcommand to run.
     #[command(subcommand)]
     command: Option<Command>,
+    /// When to color human-readable output.
+    #[arg(long, global = true, value_enum, default_value_t = ColorMode::default())]
+    color: ColorMode,
 }
 
 #[derive(Debug, Subcommand)]
@@ -122,27 +128,41 @@ fn build_summary(analysis: &Analysis) -> Summary {
     }
 }
 
-fn print_text_findings(findings: &[Finding], summary: &Summary) {
+fn build_location_text(path: &str, line: usize, painter: &Painter) -> String {
+    let location = format!("{path}{LOCATION_SEPARATOR}{line}");
+    painter.paint(STYLE_PATH, &location)
+}
+
+fn print_text_findings(findings: &[Finding], summary: &Summary, painter: &Painter) {
     for finding in findings {
-        let severity = match finding.severity {
-            Severity::Error => SEVERITY_ERROR_LABEL,
-            Severity::Warning => SEVERITY_WARNING_LABEL,
+        let (severity, severity_style) = match finding.severity {
+            Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
+            Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
         };
+        let severity_text = painter.paint(severity_style, severity);
+        let rule_text = painter.paint(STYLE_RULE, finding.rule);
         let score = match finding.score {
-            Some(value) => format!("{value:.SCORE_DECIMALS$}{COLUMN_GAP}"),
+            Some(value) => {
+                let score_text = format!("{value:.SCORE_DECIMALS$}");
+                format!("{}{COLUMN_GAP}", painter.paint(STYLE_SCORE, &score_text))
+            }
             None => String::new(),
         };
+        let left = build_location_text(&finding.left.path, finding.left.line, painter);
+        let right = build_location_text(&finding.right.path, finding.right.line, painter);
+        let id_label = painter.paint(STYLE_DIM, FINDING_ID_LABEL);
+        let id_text = painter.paint(STYLE_DIM, &finding.id);
         println!(
-            "{severity}{COLUMN_GAP}{rule}{COLUMN_GAP}{score}{left_path}{LOCATION_SEPARATOR}{left_line}{PAIR_ARROW}{right_path}{LOCATION_SEPARATOR}{right_line}{COLUMN_GAP}{FINDING_ID_LABEL}{id}",
-            rule = finding.rule,
-            left_path = finding.left.path,
-            left_line = finding.left.line,
-            right_path = finding.right.path,
-            right_line = finding.right.line,
-            id = finding.id,
+            "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{score}{left}{PAIR_ARROW}{right}{COLUMN_GAP}{id_label}{id_text}"
         );
-        println!("{EXCERPT_INDENT}{}", finding.left_excerpt);
-        println!("{EXCERPT_INDENT}{}", finding.right_excerpt);
+        println!(
+            "{EXCERPT_INDENT}{}",
+            painter.paint(STYLE_DIM, &finding.left_excerpt)
+        );
+        println!(
+            "{EXCERPT_INDENT}{}",
+            painter.paint(STYLE_DIM, &finding.right_excerpt)
+        );
     }
     if !findings.is_empty() {
         println!();
@@ -162,16 +182,21 @@ fn print_json(analysis: &Analysis, summary: &Summary) -> Result<(), serde_json::
     Ok(())
 }
 
-fn run_check(args: &CheckArgs) -> Result<u8, pudu::Error> {
+fn print_json_error(error: &serde_json::Error, painter: &Painter) {
+    let prefix = painter.paint(STYLE_ERROR, ERROR_PREFIX);
+    eprintln!("{prefix}{CANNOT_ENCODE_JSON_MESSAGE}{error}");
+}
+
+fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8, pudu::Error> {
     let root = &args.path;
     let config = config::load(root, args.config.as_deref())?;
     let analysis = analyze(root, &config, !args.no_embed)?;
     let summary = build_summary(&analysis);
     match args.format {
-        Format::Text => print_text_findings(&analysis.findings, &summary),
+        Format::Text => print_text_findings(&analysis.findings, &summary, output),
         Format::Json => {
             if let Err(error) = print_json(&analysis, &summary) {
-                eprintln!("{ERROR_PREFIX}{CANNOT_ENCODE_JSON_MESSAGE}{error}");
+                print_json_error(&error, errors);
                 return Ok(EXIT_ERROR);
             }
         }
@@ -180,39 +205,47 @@ fn run_check(args: &CheckArgs) -> Result<u8, pudu::Error> {
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
 }
 
-fn print_scope(scope: &Scope) {
-    println!("{SCOPE_UNITS_HEADER}");
+fn print_scope(scope: &Scope, painter: &Painter) {
+    println!("{}", painter.paint(STYLE_HEADER, SCOPE_UNITS_HEADER));
     for unit in &scope.units {
-        println!("{UNIT_INDENT}{}{COLUMN_GAP}{}", unit.directory, unit.agents);
+        let directory = painter.paint(STYLE_HEADER, &unit.directory);
+        let agents = painter.paint(STYLE_PATH, &unit.agents);
+        println!("{UNIT_INDENT}{directory}{COLUMN_GAP}{agents}");
         for skill in &unit.skills {
-            println!("{SKILL_INDENT}{}{COLUMN_GAP}{}", skill.id, skill.path);
+            let id = painter.paint(STYLE_RULE, &skill.id);
+            let path = painter.paint(STYLE_DIM, &skill.path);
+            println!("{SKILL_INDENT}{id}{COLUMN_GAP}{path}");
         }
     }
-    println!("{SCOPE_ORPHANS_HEADER}");
+    println!("{}", painter.paint(STYLE_HEADER, SCOPE_ORPHANS_HEADER));
     for skill in &scope.orphans {
-        println!("{UNIT_INDENT}{}{COLUMN_GAP}{}", skill.id, skill.path);
+        let id = painter.paint(STYLE_ORPHAN, &skill.id);
+        let path = painter.paint(STYLE_DIM, &skill.path);
+        println!("{UNIT_INDENT}{id}{COLUMN_GAP}{path}");
     }
 }
 
-fn run_scope(path: &Path) -> Result<u8, pudu::Error> {
+fn run_scope(path: &Path, painter: &Painter) -> Result<u8, pudu::Error> {
     let config = config::load(path, None)?;
     let scope = discover(path, &config)?;
-    print_scope(&scope);
+    print_scope(&scope, painter);
     Ok(EXIT_OK)
 }
 
-fn run_init(path: &Path, force: bool) -> Result<u8, pudu::Error> {
+fn run_init(path: &Path, force: bool, painter: &Painter) -> Result<u8, pudu::Error> {
     let target = path.join(CONFIG_FILE_NAME);
     config::write(&target, &Config::default(), force)?;
-    println!("{INIT_WROTE_PREFIX}{}", target.display());
+    let message = format!("{INIT_WROTE_PREFIX}{}", target.display());
+    println!("{}", painter.paint(STYLE_SUCCESS, &message));
     Ok(EXIT_OK)
 }
 
-fn run_allow(path: &Path, id: &str, reason: &str) -> Result<u8, pudu::Error> {
+fn run_allow(path: &Path, id: &str, reason: &str, painter: &Painter) -> Result<u8, pudu::Error> {
     let target = path.join(CONFIG_FILE_NAME);
     let mut config = config::load(path, None)?;
     if config.allow.iter().any(|entry| entry.id == id) {
-        println!("{ALLOW_EXISTS_PREFIX}{id}");
+        let message = format!("{ALLOW_EXISTS_PREFIX}{id}");
+        println!("{}", painter.paint(STYLE_WARNING, &message));
         return Ok(EXIT_OK);
     }
     config.allow.push(AllowEntry {
@@ -220,26 +253,29 @@ fn run_allow(path: &Path, id: &str, reason: &str) -> Result<u8, pudu::Error> {
         reason: reason.to_string(),
     });
     config::write(&target, &config, true)?;
-    println!(
+    let message = format!(
         "{ALLOW_WROTE_PREFIX}{id}{ALLOW_WROTE_CONNECTOR}{}",
         target.display()
     );
+    println!("{}", painter.paint(STYLE_SUCCESS, &message));
     Ok(EXIT_OK)
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    let output = Painter::for_stdout(cli.color);
+    let errors = Painter::for_stderr(cli.color);
     let result = match cli.command {
-        Some(Command::Check(args)) => run_check(&args),
-        Some(Command::Scope { path }) => run_scope(&path),
-        Some(Command::Init { path, force }) => run_init(&path, force),
-        Some(Command::Allow { id, reason, path }) => run_allow(&path, &id, &reason),
-        None => run_check(&cli.check),
+        Some(Command::Check(args)) => run_check(&args, &output, &errors),
+        Some(Command::Scope { path }) => run_scope(&path, &output),
+        Some(Command::Init { path, force }) => run_init(&path, force, &output),
+        Some(Command::Allow { id, reason, path }) => run_allow(&path, &id, &reason, &output),
+        None => run_check(&cli.check, &output, &errors),
     };
     match result {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            eprintln!("{ERROR_PREFIX}{error}");
+            eprintln!("{}{error}", errors.paint(STYLE_ERROR, ERROR_PREFIX));
             ExitCode::from(EXIT_ERROR)
         }
     }

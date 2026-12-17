@@ -1,5 +1,7 @@
 //! Fixed values shared across the crate.
 
+use anstyle::{AnsiColor, Style};
+
 /// Command name of the CLI.
 pub const PACKAGE_NAME: &str = "pudu";
 
@@ -177,3 +179,33 @@ pub const ALLOW_WROTE_PREFIX: &str = "allowed ";
 
 /// Connector in the message printed after adding an allowlist entry.
 pub const ALLOW_WROTE_CONNECTOR: &str = " in ";
+
+/// Environment variable that disables colour when set to a non-empty value.
+pub const NO_COLOR_ENV: &str = "NO_COLOR";
+
+/// Style of an error severity label and the error prefix.
+pub const STYLE_ERROR: Style = AnsiColor::Red.on_default().bold();
+
+/// Style of a warning severity label.
+pub const STYLE_WARNING: Style = AnsiColor::Yellow.on_default().bold();
+
+/// Style of file paths and locations.
+pub const STYLE_PATH: Style = AnsiColor::Cyan.on_default();
+
+/// Style of rule ids and skill ids.
+pub const STYLE_RULE: Style = AnsiColor::Blue.on_default().bold();
+
+/// Style of similarity scores.
+pub const STYLE_SCORE: Style = AnsiColor::Magenta.on_default();
+
+/// Style of dimmed metadata, excerpts and finding ids.
+pub const STYLE_DIM: Style = Style::new().dimmed();
+
+/// Style of section headers and unit directories.
+pub const STYLE_HEADER: Style = Style::new().bold();
+
+/// Style of success messages.
+pub const STYLE_SUCCESS: Style = AnsiColor::Green.on_default();
+
+/// Style of orphan skill ids.
+pub const STYLE_ORPHAN: Style = AnsiColor::Yellow.on_default();
