@@ -38,6 +38,10 @@ Text output is colored when stdout is a terminal; `NO_COLOR` disables it and
 `--color auto|always|never` overrides the default (`auto`). JSON output is never
 colored.
 
+In text output, findings that share a severity, rule and first location are
+grouped under one header with their matches indented; a single finding keeps the
+`left ↔ right` pair line. JSON output stays flat, one entry per finding.
+
 Exit codes: `0` clean, `1` errors (or warnings with `--deny-warnings`), `2`
 usage or runtime error. The first embedding run downloads the model (about
 130 MB) into `<cache>/models`; the first build downloads the ONNX Runtime binary.

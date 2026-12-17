@@ -7,16 +7,18 @@ use pudu::constant::{
     ALLOW_EXISTS_PREFIX, ALLOW_WROTE_CONNECTOR, ALLOW_WROTE_PREFIX, BLOCKS_LABEL,
     CANNOT_ENCODE_JSON_MESSAGE, CLI_ABOUT, COLUMN_GAP, CONFIG_FILE_NAME, EMBEDDED_LABEL,
     ERROR_PREFIX, ERRORS_LABEL, EXCERPT_INDENT, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, FILES_LABEL,
-    FINDING_ID_LABEL, INIT_WROTE_PREFIX, LOCATION_SEPARATOR, PACKAGE_NAME, PAIR_ARROW,
-    PATH_ARGUMENT_NAME, ROOT_DISPLAY, SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER, SCORE_DECIMALS,
-    SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, STYLE_DIM, STYLE_ERROR,
-    STYLE_HEADER, STYLE_ORPHAN, STYLE_PATH, STYLE_RULE, STYLE_SCORE, STYLE_SUCCESS, STYLE_WARNING,
-    UNIT_INDENT, WARNINGS_LABEL,
+    FINDING_ID_LABEL, GROUP_INDENT, GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX,
+    GROUP_SCORE_PREFIX, GROUP_SCORE_SUFFIX, INIT_WROTE_PREFIX, LOCATION_SEPARATOR, PACKAGE_NAME,
+    PAIR_ARROW, PATH_ARGUMENT_NAME, ROOT_DISPLAY, SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER,
+    SCORE_DECIMALS, SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, STYLE_DIM,
+    STYLE_ERROR, STYLE_HEADER, STYLE_ORPHAN, STYLE_PATH, STYLE_RULE, STYLE_SCORE, STYLE_SUCCESS,
+    STYLE_WARNING, UNIT_INDENT, WARNINGS_LABEL,
 };
 use pudu::discovery::{Scope, discover};
 use pudu::report::{Finding, Severity};
 use pudu::style::{ColorMode, Painter};
 use serde::Serialize;
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -133,36 +135,180 @@ fn build_location_text(path: &str, line: usize, painter: &Painter) -> String {
     painter.paint(STYLE_PATH, &location)
 }
 
-fn print_text_findings(findings: &[Finding], summary: &Summary, painter: &Painter) {
+/// Findings that share a header key, in the order they were reported.
+struct FindingGroup<'a> {
+    severity: Severity,
+    rule: &'static str,
+    left_path: &'a str,
+    left_line: usize,
+    findings: Vec<&'a Finding>,
+}
+
+/// Checks whether a finding belongs to a group's header key.
+fn contains_finding(group: &FindingGroup<'_>, finding: &Finding) -> bool {
+    group.severity == finding.severity
+        && group.rule == finding.rule
+        && group.left_path == finding.left.path
+        && group.left_line == finding.left.line
+}
+
+/// Returns the highest score in a group, ignoring findings without one.
+fn get_group_score(group: &FindingGroup<'_>) -> Option<f32> {
+    group
+        .findings
+        .iter()
+        .filter_map(|finding| finding.score)
+        .max_by(|left, right| left.total_cmp(right))
+}
+
+/// Orders higher similarity scores first, with missing scores last.
+fn compare_group_scores(left: Option<f32>, right: Option<f32>) -> Ordering {
+    match (left, right) {
+        (Some(left_score), Some(right_score)) => right_score.total_cmp(&left_score),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// Orders groups for text output by severity, score, rule and first location.
+fn compare_groups(left: &FindingGroup<'_>, right: &FindingGroup<'_>) -> Ordering {
+    left.severity
+        .cmp(&right.severity)
+        .then_with(|| compare_group_scores(get_group_score(left), get_group_score(right)))
+        .then_with(|| left.rule.cmp(right.rule))
+        .then_with(|| left.left_path.cmp(right.left_path))
+        .then_with(|| left.left_line.cmp(&right.left_line))
+}
+
+/// Returns the id shared by every finding in a group, if there is one.
+fn get_shared_id<'a>(group: &FindingGroup<'a>) -> Option<&'a str> {
+    let first = group.findings.first()?;
+    match group.findings.iter().all(|finding| finding.id == first.id) {
+        true => Some(first.id.as_str()),
+        false => None,
+    }
+}
+
+/// Groups findings by severity, rule and first location in current order.
+fn build_finding_groups(findings: &[Finding]) -> Vec<FindingGroup<'_>> {
+    let mut groups: Vec<FindingGroup<'_>> = Vec::new();
     for finding in findings {
-        let (severity, severity_style) = match finding.severity {
-            Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
-            Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
-        };
-        let severity_text = painter.paint(severity_style, severity);
-        let rule_text = painter.paint(STYLE_RULE, finding.rule);
-        let score = match finding.score {
+        match groups
+            .iter_mut()
+            .find(|group| contains_finding(group, finding))
+        {
+            Some(group) => group.findings.push(finding),
+            None => groups.push(FindingGroup {
+                severity: finding.severity,
+                rule: finding.rule,
+                left_path: &finding.left.path,
+                left_line: finding.left.line,
+                findings: vec![finding],
+            }),
+        }
+    }
+    groups.sort_by(|left, right| compare_groups(left, right));
+    groups
+}
+
+fn print_finding(finding: &Finding, painter: &Painter) {
+    let (severity, severity_style) = match finding.severity {
+        Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
+        Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
+    };
+    let severity_text = painter.paint(severity_style, severity);
+    let rule_text = painter.paint(STYLE_RULE, finding.rule);
+    let score = match finding.score {
+        Some(value) => {
+            let score_text = format!("{value:.SCORE_DECIMALS$}");
+            format!("{}{COLUMN_GAP}", painter.paint(STYLE_SCORE, &score_text))
+        }
+        None => String::new(),
+    };
+    let left = build_location_text(&finding.left.path, finding.left.line, painter);
+    let right = build_location_text(&finding.right.path, finding.right.line, painter);
+    let id_label = painter.paint(STYLE_DIM, FINDING_ID_LABEL);
+    let id_text = painter.paint(STYLE_DIM, &finding.id);
+    println!(
+        "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{score}{left}{PAIR_ARROW}{right}{COLUMN_GAP}{id_label}{id_text}"
+    );
+    println!(
+        "{EXCERPT_INDENT}{}",
+        painter.paint(STYLE_DIM, &finding.left_excerpt)
+    );
+    println!(
+        "{EXCERPT_INDENT}{}",
+        painter.paint(STYLE_DIM, &finding.right_excerpt)
+    );
+}
+
+fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
+    let Some(first) = group.findings.first() else {
+        return;
+    };
+    let (severity, severity_style) = match group.severity {
+        Severity::Error => (SEVERITY_ERROR_LABEL, STYLE_ERROR),
+        Severity::Warning => (SEVERITY_WARNING_LABEL, STYLE_WARNING),
+    };
+    let severity_text = painter.paint(severity_style, severity);
+    let rule_text = painter.paint(STYLE_RULE, group.rule);
+    let left = build_location_text(group.left_path, group.left_line, painter);
+    let match_count_text = format!(
+        "{GROUP_MATCH_COUNT_PREFIX}{}{GROUP_MATCH_COUNT_SUFFIX}",
+        group.findings.len()
+    );
+    let match_count = painter.paint(STYLE_DIM, &match_count_text);
+    let shared_id = get_shared_id(group);
+    let id_label = painter.paint(STYLE_DIM, FINDING_ID_LABEL);
+    match shared_id {
+        Some(id) => {
+            let id_text = painter.paint(STYLE_DIM, id);
+            println!(
+                "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{left}{COLUMN_GAP}{match_count}{COLUMN_GAP}{id_label}{id_text}"
+            );
+        }
+        None => {
+            println!(
+                "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{left}{COLUMN_GAP}{match_count}"
+            );
+        }
+    }
+    println!(
+        "{EXCERPT_INDENT}{}",
+        painter.paint(STYLE_DIM, &first.left_excerpt)
+    );
+    for finding in &group.findings {
+        let score_prefix = match finding.score {
             Some(value) => {
                 let score_text = format!("{value:.SCORE_DECIMALS$}");
-                format!("{}{COLUMN_GAP}", painter.paint(STYLE_SCORE, &score_text))
+                let score = painter.paint(STYLE_SCORE, &score_text);
+                format!("{GROUP_SCORE_PREFIX}{score}{COLUMN_GAP}{GROUP_SCORE_SUFFIX}")
             }
             None => String::new(),
         };
-        let left = build_location_text(&finding.left.path, finding.left.line, painter);
         let right = build_location_text(&finding.right.path, finding.right.line, painter);
-        let id_label = painter.paint(STYLE_DIM, FINDING_ID_LABEL);
-        let id_text = painter.paint(STYLE_DIM, &finding.id);
+        let id_part = match shared_id {
+            Some(_) => String::new(),
+            None => {
+                let id_text = painter.paint(STYLE_DIM, &finding.id);
+                format!("{COLUMN_GAP}{id_label}{id_text}")
+            }
+        };
+        println!("{GROUP_INDENT}{score_prefix}{right}{id_part}");
         println!(
-            "{severity_text}{COLUMN_GAP}{rule_text}{COLUMN_GAP}{score}{left}{PAIR_ARROW}{right}{COLUMN_GAP}{id_label}{id_text}"
-        );
-        println!(
-            "{EXCERPT_INDENT}{}",
-            painter.paint(STYLE_DIM, &finding.left_excerpt)
-        );
-        println!(
-            "{EXCERPT_INDENT}{}",
+            "{GROUP_INDENT}{EXCERPT_INDENT}{}",
             painter.paint(STYLE_DIM, &finding.right_excerpt)
         );
+    }
+}
+
+fn print_text_findings(findings: &[Finding], summary: &Summary, painter: &Painter) {
+    for group in build_finding_groups(findings) {
+        match group.findings.as_slice() {
+            [finding] => print_finding(finding, painter),
+            _ => print_finding_group(&group, painter),
+        }
     }
     if !findings.is_empty() {
         println!();
