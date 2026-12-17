@@ -1,0 +1,179 @@
+//! Fixed values shared across the crate.
+
+/// Command name of the CLI.
+pub const PACKAGE_NAME: &str = "pudu";
+
+/// One-line description shown by `--help`.
+pub const CLI_ABOUT: &str = "Check AGENTS.md files and skills for repeated rules";
+
+/// Display name of the path argument in help output.
+pub const PATH_ARGUMENT_NAME: &str = "PATH";
+
+/// File name of the optional configuration, relative to the checked path.
+pub const CONFIG_FILE_NAME: &str = "pudu.toml";
+
+/// File name of a unit's rules file.
+pub const AGENTS_FILE_NAME: &str = "AGENTS.md";
+
+/// File name of a skill definition.
+pub const SKILL_FILE_NAME: &str = "SKILL.md";
+
+/// Default glob for skill files relative to a unit directory. The single `*`
+/// component is the skill id.
+pub const DEFAULT_SKILLS_GLOB: &str = ".opencode/skills/*/SKILL.md";
+
+/// Directory names skipped during discovery unless configured otherwise.
+pub const DEFAULT_EXCLUDES: &[&str] = &[".git", ".worktrees", "node_modules", "target"];
+
+/// Blocks with fewer words are ignored.
+pub const DEFAULT_MIN_WORDS: usize = 6;
+
+/// Default similarity threshold between two skills.
+pub const DEFAULT_SKILL_SKILL_THRESHOLD: f32 = 0.90;
+
+/// Default similarity threshold between a unit's AGENTS.md and its skills.
+pub const DEFAULT_AGENTS_SKILL_THRESHOLD: f32 = 0.80;
+
+/// Id of the embedding model, part of every cache key.
+pub const EMBEDDING_MODEL_ID: &str = "bge-small-en-v1.5";
+
+/// Width of the embedding vectors produced by the model.
+pub const EMBEDDING_DIMENSIONS: usize = 384;
+
+/// Directory under the user cache directory that holds pudu data.
+pub const CACHE_DIR_NAME: &str = PACKAGE_NAME;
+
+/// Subdirectory that holds the downloaded model files.
+pub const MODEL_CACHE_DIR_NAME: &str = "models";
+
+/// File name of the embedding vector cache inside the cache directory.
+pub const EMBEDDING_CACHE_FILE_NAME: &str = "embeddings-v1.json";
+
+/// Environment variable that overrides the cache directory.
+pub const CACHE_DIR_ENV: &str = "PUDU_CACHE_DIR";
+
+/// Delimiter line of a YAML frontmatter block.
+pub const FRONTMATTER_DELIMITER: &str = "---";
+
+/// Maximum characters shown in a finding excerpt.
+pub const EXCERPT_MAX_CHARS: usize = 96;
+
+/// Suffix appended to a truncated excerpt.
+pub const ELLIPSIS: &str = "…";
+
+/// Rule id for exact duplicate blocks.
+pub const RULE_DUPLICATE: &str = "dup";
+
+/// Rule id for an AGENTS.md that names one of its own skills.
+pub const RULE_NAMES_SKILL: &str = "names-skill";
+
+/// Rule id for similar skill blocks.
+pub const RULE_SKILL_SKILL: &str = "skill-skill";
+
+/// Rule id for similar AGENTS.md and own-skill blocks.
+pub const RULE_AGENTS_SKILL: &str = "agents-skill";
+
+/// Rule id for an allowlist entry that matches nothing.
+pub const RULE_STALE_ALLOW: &str = "stale-allow";
+
+/// First line of a file, used for file-level locations.
+pub const FIRST_LINE: usize = 1;
+
+/// Single space; the separator between words and phrases.
+pub const SPACE: &str = " ";
+
+/// The word that marks a reference to a single-word skill id.
+pub const SKILL_WORD: &str = "skill";
+
+/// Opening and closing delimiter of inline code in excerpts.
+pub const BACKTICK: &str = "`";
+
+/// Prefix of a finding excerpt that names a skill.
+pub const NAMES_SKILL_LABEL: &str = "names skill";
+
+/// Process exit code when the run completed with no failing finding.
+pub const EXIT_OK: u8 = 0;
+
+/// Process exit code when errors, or denied warnings, were found.
+pub const EXIT_FINDINGS: u8 = 1;
+
+/// Process exit code for usage and runtime errors.
+pub const EXIT_ERROR: u8 = 2;
+
+/// Path separator used in display paths and glob matches.
+pub const PATH_SEPARATOR: &str = "/";
+
+/// Display path of the root directory.
+pub const ROOT_DISPLAY: &str = ".";
+
+/// Separator between the parts of a hash input.
+pub const HASH_PART_SEPARATOR: &str = "\n";
+
+/// Marker between the two locations of a finding in text output.
+pub const PAIR_ARROW: &str = " ↔ ";
+
+/// Label of the error severity in text output.
+pub const SEVERITY_ERROR_LABEL: &str = "error";
+
+/// Label of the warning severity in text output.
+pub const SEVERITY_WARNING_LABEL: &str = "warning";
+
+/// Gap between columns of a text output line.
+pub const COLUMN_GAP: &str = "  ";
+
+/// Separator between a path and a line number.
+pub const LOCATION_SEPARATOR: &str = ":";
+
+/// Number of decimals shown for a similarity score.
+pub const SCORE_DECIMALS: usize = 2;
+
+/// Label before a finding id in text output.
+pub const FINDING_ID_LABEL: &str = "id ";
+
+/// Indentation of an excerpt line under a finding.
+pub const EXCERPT_INDENT: &str = "    ";
+
+/// Indentation of a unit line in `scope` output.
+pub const UNIT_INDENT: &str = "  ";
+
+/// Indentation of a skill line in `scope` output.
+pub const SKILL_INDENT: &str = "    ";
+
+/// Label for errors in the text summary.
+pub const ERRORS_LABEL: &str = "errors";
+
+/// Label for warnings in the text summary.
+pub const WARNINGS_LABEL: &str = "warnings";
+
+/// Label for files in the text summary.
+pub const FILES_LABEL: &str = "files";
+
+/// Label for blocks in the text summary.
+pub const BLOCKS_LABEL: &str = "blocks";
+
+/// Label for embedded blocks in the text summary.
+pub const EMBEDDED_LABEL: &str = "embedded";
+
+/// Prefix of every CLI error message on stderr.
+pub const ERROR_PREFIX: &str = "pudu: ";
+
+/// Message when JSON output cannot be serialised.
+pub const CANNOT_ENCODE_JSON_MESSAGE: &str = "cannot encode json: ";
+
+/// Header of the units section in `scope` output.
+pub const SCOPE_UNITS_HEADER: &str = "units";
+
+/// Header of the orphans section in `scope` output.
+pub const SCOPE_ORPHANS_HEADER: &str = "orphans";
+
+/// Prefix of the message printed after writing `pudu.toml`.
+pub const INIT_WROTE_PREFIX: &str = "wrote ";
+
+/// Prefix of the message printed when an allowlist entry exists.
+pub const ALLOW_EXISTS_PREFIX: &str = "already allowed: ";
+
+/// Prefix of the message printed after adding an allowlist entry.
+pub const ALLOW_WROTE_PREFIX: &str = "allowed ";
+
+/// Connector in the message printed after adding an allowlist entry.
+pub const ALLOW_WROTE_CONNECTOR: &str = " in ";

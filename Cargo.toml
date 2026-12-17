@@ -1,0 +1,30 @@
+[package]
+name = "pudu"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/OpenBackbone/pudu"
+publish = false
+
+[dependencies]
+blake3 = "1"
+clap = { version = "4", features = ["derive"] }
+comrak = { version = "1.4", default-features = false }
+dirs = "7"
+fastembed = { version = "8", default-features = false, features = ["onnx", "ort-download-binaries-rustls-tls", "hf-hub-rustls-tls", "fancy-regex"] }
+globset = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "=3.1.0"
+serde_json = "1"
+tempfile = "3.27"
+thiserror = "2"
+toml = "1"
+walkdir = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
