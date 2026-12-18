@@ -4,15 +4,17 @@ use crate::Error;
 use crate::config::Config;
 use crate::constant::{
     BACKTICK, CONFIG_FILE_NAME, FIRST_LINE, NAMES_SKILL_LABEL, RULE_AGENTS_SKILL, RULE_DUPLICATE,
-    RULE_NAMES_SKILL, RULE_SKILL_SKILL, RULE_STALE_ALLOW, SKILL_WORD, SPACE,
+    RULE_NAMES_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE,
+    RULE_SKILL_SKILL, RULE_STALE_ALLOW, SHINGLE_WORDS, SKILL_WORD, SPACE,
 };
 use crate::discovery::{Scope, Unit, discover};
 use crate::embedding::{compute_cosine_similarity, embed_unique};
 use crate::markdown::{
     Block, BlockKind, SkillFrontmatter, build_excerpt, normalize_text, parse_blocks,
-    parse_frontmatter,
+    parse_frontmatter, split_sentences,
 };
 use crate::report::{Finding, Location, Severity, build_pair_id};
+use crate::shingle::{build_shingle_set, compute_shingle_jaccard};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -155,6 +157,119 @@ fn find_duplicates(documents: &BTreeMap<String, Document>) -> Vec<Finding> {
     findings
 }
 
+fn headings_are_siblings(left: &Block, right: &Block) -> bool {
+    let (Some((left_last, left_parents)), Some((right_last, right_parents))) =
+        (left.headings.split_last(), right.headings.split_last())
+    else {
+        return false;
+    };
+    left_last != right_last && left_parents == right_parents
+}
+
+fn should_skip_pair(left: &BlockReference<'_>, right: &BlockReference<'_>) -> bool {
+    if left.block.normalized == right.block.normalized {
+        return true;
+    }
+    left.path == right.path && headings_are_siblings(left.block, right.block)
+}
+
+fn build_repeated_sentence_finding(
+    carrier: &BlockReference<'_>,
+    other: &BlockReference<'_>,
+    sentence: &str,
+    sentence_normalized: &str,
+) -> Finding {
+    Finding {
+        id: build_pair_id(sentence_normalized, &other.block.normalized),
+        rule: RULE_REPEATED_SENTENCE,
+        severity: Severity::Warning,
+        score: None,
+        left: build_location(carrier),
+        right: build_location(other),
+        left_excerpt: build_excerpt(sentence),
+        right_excerpt: build_excerpt(&other.block.text),
+    }
+}
+
+fn find_repeated_sentence(
+    carrier: &BlockReference<'_>,
+    other: &BlockReference<'_>,
+    config: &Config,
+) -> Option<Finding> {
+    for sentence in split_sentences(&carrier.block.text) {
+        let sentence_normalized = normalize_text(&sentence);
+        if sentence_normalized.is_empty()
+            || sentence_normalized.split_whitespace().count() < config.min_words
+        {
+            continue;
+        }
+        if !contains_phrase(&other.block.normalized, &sentence_normalized) {
+            continue;
+        }
+        return Some(build_repeated_sentence_finding(
+            carrier,
+            other,
+            &sentence,
+            &sentence_normalized,
+        ));
+    }
+    None
+}
+
+fn find_repeated_sentences(
+    documents: &BTreeMap<String, Document>,
+    config: &Config,
+) -> Vec<Finding> {
+    let blocks = collect_semantic_blocks(documents);
+    let mut findings = Vec::new();
+    for (first_index, left) in blocks.iter().enumerate() {
+        for right in blocks.iter().skip(first_index + 1) {
+            if should_skip_pair(left, right) {
+                continue;
+            }
+            if let Some(finding) = find_repeated_sentence(left, right, config) {
+                findings.push(finding);
+                continue;
+            }
+            if let Some(finding) = find_repeated_sentence(right, left, config) {
+                findings.push(finding);
+            }
+        }
+    }
+    findings
+}
+
+fn find_near_duplicates(documents: &BTreeMap<String, Document>, config: &Config) -> Vec<Finding> {
+    let blocks = collect_semantic_blocks(documents);
+    let shingle_sets: Vec<BTreeSet<String>> = blocks
+        .iter()
+        .map(|block_reference| build_shingle_set(&block_reference.block.normalized, SHINGLE_WORDS))
+        .collect();
+    let mut findings = Vec::new();
+    for (first_index, left) in blocks.iter().enumerate() {
+        let left_shingles = &shingle_sets[first_index];
+        if left_shingles.is_empty() {
+            continue;
+        }
+        for (right, right_shingles) in blocks.iter().zip(&shingle_sets).skip(first_index + 1) {
+            if right_shingles.is_empty() || should_skip_pair(left, right) {
+                continue;
+            }
+            let score = compute_shingle_jaccard(left_shingles, right_shingles);
+            if score < config.thresholds.near_duplicate {
+                continue;
+            }
+            findings.push(build_similarity_finding(
+                RULE_NEAR_DUPLICATE,
+                score,
+                left,
+                right,
+            ));
+        }
+    }
+    findings
+}
+
 fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document>) -> Vec<Finding> {
     let mut findings = Vec::new();
     for unit in &scope.units {
@@ -212,6 +327,18 @@ fn collect_document_semantic_blocks(document: &Document) -> Vec<BlockReference<'
         .blocks
         .iter()
         .filter(|block| block.kind != BlockKind::Code)
+        .map(|block| BlockReference {
+            path: &document.path,
+            block,
+        })
+        .collect()
+}
+
+fn collect_document_paragraph_blocks(document: &Document) -> Vec<BlockReference<'_>> {
+    document
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BlockKind::Paragraph)
         .map(|block| BlockReference {
             path: &document.path,
             block,
@@ -315,6 +442,24 @@ fn find_semantic_findings(
         }
     }
 
+    for document in documents.values() {
+        let paragraphs = collect_document_paragraph_blocks(document);
+        for (first_index, left) in paragraphs.iter().enumerate() {
+            for right in paragraphs.iter().skip(first_index + 1) {
+                if should_skip_pair(left, right) {
+                    continue;
+                }
+                let similarity = score(&left.block.normalized, &right.block.normalized);
+                if similarity < config.thresholds.repeated_in_file {
+                    continue;
+                }
+                let finding =
+                    build_similarity_finding(RULE_REPEATED_IN_FILE, similarity, left, right);
+                record(finding, &mut used_allow);
+            }
+        }
+    }
+
     let mut stale_findings = Vec::new();
     for entry in &config.allow {
         if used_allow.contains(&entry.id) {
@@ -380,6 +525,8 @@ pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Er
     }
 
     let mut findings = find_duplicates(&documents);
+    findings.extend(find_repeated_sentences(&documents, config));
+    findings.extend(find_near_duplicates(&documents, config));
     findings.extend(find_skill_name_mentions(&scope, &documents));
     let files = documents.len();
     let blocks = documents
@@ -447,5 +594,297 @@ mod tests {
             &build_block("The otti skill explains it."),
             "otti"
         ));
+    }
+
+    const LONG_TEXT: &str = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
+    const LONG_TEXT_ONE_CHANGED: &str = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen changed";
+    const SHARED_SENTENCE: &str = "Shared sentence here has many words.";
+
+    fn build_block_at_line(line: usize, text: &str) -> Block {
+        Block {
+            line,
+            ..build_block(text)
+        }
+    }
+
+    fn build_block_with_headings(text: &str, headings: &[&str]) -> Block {
+        Block {
+            headings: headings
+                .iter()
+                .map(|heading| (*heading).to_string())
+                .collect(),
+            ..build_block(text)
+        }
+    }
+
+    fn build_block_of_kind(kind: BlockKind, text: &str) -> Block {
+        Block {
+            kind,
+            ..build_block(text)
+        }
+    }
+
+    fn build_document(path: &str, blocks: Vec<Block>) -> Document {
+        Document {
+            path: path.to_string(),
+            blocks,
+            frontmatter: None,
+        }
+    }
+
+    fn build_documents(documents: Vec<Document>) -> BTreeMap<String, Document> {
+        documents
+            .into_iter()
+            .map(|document| (document.path.clone(), document))
+            .collect()
+    }
+
+    #[test]
+    fn sibling_headings_share_parent_and_differ_at_leaf() {
+        assert!(headings_are_siblings(
+            &build_block_with_headings("Text one.", &["guide", "first"]),
+            &build_block_with_headings("Text two.", &["guide", "second"])
+        ));
+        assert!(!headings_are_siblings(
+            &build_block_with_headings("Text one.", &["guide", "first"]),
+            &build_block_with_headings("Text two.", &["guide", "first"])
+        ));
+        assert!(!headings_are_siblings(
+            &build_block_with_headings("Text one.", &["guide"]),
+            &build_block_with_headings("Text two.", &["guide", "first"])
+        ));
+        assert!(!headings_are_siblings(
+            &build_block_with_headings("Text one.", &[]),
+            &build_block_with_headings("Text two.", &[])
+        ));
+        assert!(!headings_are_siblings(
+            &build_block_with_headings("Text one.", &[]),
+            &build_block_with_headings("Text two.", &["guide"])
+        ));
+    }
+
+    #[test]
+    fn repeated_sentence_reports_once_per_unordered_pair() {
+        let documents = build_documents(vec![build_document(
+            "one/AGENTS.md",
+            vec![
+                build_block_at_line(
+                    3,
+                    "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.",
+                ),
+                build_block_at_line(
+                    9,
+                    "Shared sentence here has many words. Another sentence entirely different now.",
+                ),
+            ],
+        )]);
+        let findings = find_repeated_sentences(&documents, &Config::default());
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.rule, RULE_REPEATED_SENTENCE);
+        assert_eq!(finding.severity, Severity::Warning);
+        assert_eq!(finding.score, None);
+        assert_eq!(finding.left.path, "one/AGENTS.md");
+        assert_eq!(finding.left.line, 3);
+        assert_eq!(finding.right.line, 9);
+        assert_eq!(finding.left_excerpt, SHARED_SENTENCE);
+        assert_eq!(
+            finding.right_excerpt,
+            "Shared sentence here has many words. Another sentence entirely different now."
+        );
+        assert_eq!(
+            finding.id,
+            build_pair_id(
+                "shared sentence here has many words",
+                &normalize_text(
+                    "Shared sentence here has many words. Another sentence entirely different now."
+                )
+            )
+        );
+    }
+
+    #[test]
+    fn repeated_sentence_ignores_sentences_below_min_words() {
+        let documents = build_documents(vec![
+            build_document("one/AGENTS.md", vec![build_block("Short one.")]),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block(
+                    "Another block with short one. Many other words here to make it long.",
+                )],
+            ),
+        ]);
+        assert!(find_repeated_sentences(&documents, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn repeated_sentence_skips_equal_blocks_and_sibling_sections() {
+        let equal_documents = build_documents(vec![
+            build_document(
+                "one/AGENTS.md",
+                vec![build_block(
+                    "Shared sentence here has many words. Another sentence entirely different now.",
+                )],
+            ),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block(
+                    "Shared sentence here has many words. Another sentence entirely different now.",
+                )],
+            ),
+        ]);
+        assert!(find_repeated_sentences(&equal_documents, &Config::default()).is_empty());
+
+        let sibling_documents = build_documents(vec![build_document(
+            "one/AGENTS.md",
+            vec![
+                build_block_with_headings(
+                    "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.",
+                    &["guide", "first"],
+                ),
+                build_block_with_headings(
+                    "Shared sentence here has many words. Another sentence entirely different now.",
+                    &["guide", "second"],
+                ),
+            ],
+        )]);
+        assert!(find_repeated_sentences(&sibling_documents, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn repeated_sentence_matches_across_documents_and_marks_carrier() {
+        let documents = build_documents(vec![
+            build_document(
+                "one/AGENTS.md",
+                vec![build_block_with_headings(
+                    "Prefix words shared sentence here has many words.",
+                    &["guide", "first"],
+                )],
+            ),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block_with_headings(
+                    "Shared sentence here has many words. Another sentence entirely different now.",
+                    &["guide", "second"],
+                )],
+            ),
+        ]);
+        let findings = find_repeated_sentences(&documents, &Config::default());
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.left.path, "two/AGENTS.md");
+        assert_eq!(finding.right.path, "one/AGENTS.md");
+        assert_eq!(finding.left_excerpt, SHARED_SENTENCE);
+        assert_eq!(
+            finding.id,
+            build_pair_id(
+                "shared sentence here has many words",
+                &normalize_text("Prefix words shared sentence here has many words.")
+            )
+        );
+    }
+
+    #[test]
+    fn near_duplicate_reports_long_blocks_with_one_changed_word() {
+        let documents = build_documents(vec![
+            build_document("one/AGENTS.md", vec![build_block_at_line(4, LONG_TEXT)]),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block_at_line(7, LONG_TEXT_ONE_CHANGED)],
+            ),
+        ]);
+        let findings = find_near_duplicates(&documents, &Config::default());
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.rule, RULE_NEAR_DUPLICATE);
+        assert_eq!(finding.severity, Severity::Warning);
+        let score = finding.score.expect("near duplicate carries a score");
+        assert!(score >= Config::default().thresholds.near_duplicate);
+        assert_eq!(finding.left.path, "one/AGENTS.md");
+        assert_eq!(finding.left.line, 4);
+        assert_eq!(finding.right.path, "two/AGENTS.md");
+        assert_eq!(finding.right.line, 7);
+        assert_eq!(finding.left_excerpt, build_excerpt(LONG_TEXT));
+        assert_eq!(
+            finding.id,
+            build_pair_id(
+                &normalize_text(LONG_TEXT),
+                &normalize_text(LONG_TEXT_ONE_CHANGED)
+            )
+        );
+    }
+
+    #[test]
+    fn near_duplicate_skips_short_equal_and_sibling_pairs() {
+        let short_documents = build_documents(vec![
+            build_document(
+                "one/AGENTS.md",
+                vec![build_block("one two three four five six seven")],
+            ),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block("one two three four five six changed")],
+            ),
+        ]);
+        assert!(find_near_duplicates(&short_documents, &Config::default()).is_empty());
+
+        let equal_documents = build_documents(vec![
+            build_document("one/AGENTS.md", vec![build_block(LONG_TEXT)]),
+            build_document("two/AGENTS.md", vec![build_block(LONG_TEXT)]),
+        ]);
+        assert!(find_near_duplicates(&equal_documents, &Config::default()).is_empty());
+
+        let sibling_documents = build_documents(vec![build_document(
+            "one/AGENTS.md",
+            vec![
+                build_block_with_headings(LONG_TEXT, &["guide", "first"]),
+                build_block_with_headings(LONG_TEXT_ONE_CHANGED, &["guide", "second"]),
+            ],
+        )]);
+        assert!(find_near_duplicates(&sibling_documents, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn near_duplicate_matches_across_documents_under_sibling_headings() {
+        let documents = build_documents(vec![
+            build_document(
+                "one/AGENTS.md",
+                vec![build_block_with_headings(LONG_TEXT, &["guide", "first"])],
+            ),
+            build_document(
+                "two/AGENTS.md",
+                vec![build_block_with_headings(
+                    LONG_TEXT_ONE_CHANGED,
+                    &["guide", "second"],
+                )],
+            ),
+        ]);
+        assert_eq!(
+            find_near_duplicates(&documents, &Config::default()).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn paragraph_collection_excludes_code_and_table_rows() {
+        let document = build_document(
+            "one/AGENTS.md",
+            vec![
+                build_block("Paragraph words here."),
+                build_block_of_kind(BlockKind::TableRow, "Table row words here."),
+                build_block_of_kind(BlockKind::Code, "Code block words here."),
+            ],
+        );
+        let paragraphs = collect_document_paragraph_blocks(&document);
+        assert_eq!(paragraphs.len(), 1);
+        assert_eq!(paragraphs[0].block.kind, BlockKind::Paragraph);
+
+        let semantic_blocks = collect_document_semantic_blocks(&document);
+        assert_eq!(semantic_blocks.len(), 2);
+        assert!(
+            semantic_blocks
+                .iter()
+                .all(|block_reference| block_reference.block.kind != BlockKind::Code)
+        );
     }
 }

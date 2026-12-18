@@ -1,6 +1,9 @@
 //! Extracts comparable text blocks and frontmatter from markdown files.
 
-use crate::constant::{ELLIPSIS, EXCERPT_MAX_CHARS, FRONTMATTER_DELIMITER, SPACE};
+use crate::constant::{
+    BACKTICK, DOT, ELLIPSIS, EXCERPT_MAX_CHARS, FRONTMATTER_DELIMITER, NON_TERMINAL_ABBREVIATIONS,
+    SENTENCE_TERMINATORS, SPACE,
+};
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, parse_document};
 use serde::Deserialize;
@@ -29,8 +32,8 @@ pub struct Block {
     pub normalized: String,
     /// Number of whitespace-separated words in the normalised text.
     pub word_count: usize,
-    /// Heading titles from the document root to the block's enclosing section;
-    /// empty when the block is before any heading.
+    /// Normalised heading titles from the document root to the block's enclosing
+    /// section; empty when the block is before any heading.
     pub headings: Vec<String>,
 }
 
@@ -149,6 +152,71 @@ fn collect_text<'a>(node: &'a AstNode<'a>) -> String {
     out
 }
 
+fn append_block(
+    kind: BlockKind,
+    text: String,
+    line: usize,
+    headings: &[(u8, String)],
+    blocks: &mut Vec<Block>,
+) {
+    let normalized = normalize_text(&text);
+    if normalized.is_empty() {
+        return;
+    }
+    blocks.push(Block {
+        line,
+        kind,
+        text: collapse_whitespace(&text),
+        word_count: normalized.split_whitespace().count(),
+        headings: headings.iter().map(|(_, title)| title.clone()).collect(),
+        normalized,
+    });
+}
+
+fn walk_blocks<'a>(
+    node: &'a AstNode<'a>,
+    headings: &mut Vec<(u8, String)>,
+    blocks: &mut Vec<Block>,
+) {
+    for child in node.children() {
+        let data = child.data();
+        match &data.value {
+            NodeValue::Heading(heading) => {
+                let title = normalize_text(&collect_text(child));
+                headings.retain(|(level, _)| *level < heading.level);
+                if !title.is_empty() {
+                    headings.push((heading.level, title));
+                }
+            }
+            NodeValue::Paragraph => append_block(
+                BlockKind::Paragraph,
+                collect_text(child),
+                data.sourcepos.start.line,
+                headings,
+                blocks,
+            ),
+            NodeValue::TableRow(_) => append_block(
+                BlockKind::TableRow,
+                collect_text(child),
+                data.sourcepos.start.line,
+                headings,
+                blocks,
+            ),
+            NodeValue::CodeBlock(code) => append_block(
+                BlockKind::Code,
+                code.literal.clone(),
+                data.sourcepos.start.line,
+                headings,
+                blocks,
+            ),
+            _ => {
+                let mut child_headings = headings.clone();
+                walk_blocks(child, &mut child_headings, blocks);
+            }
+        }
+    }
+}
+
 /// Parses markdown into blocks with source lines. Headings are skipped.
 pub fn parse_blocks(source: &str) -> Vec<Block> {
     let masked = mask_frontmatter(source);
@@ -160,31 +228,216 @@ pub fn parse_blocks(source: &str) -> Vec<Block> {
     let root = parse_document(&arena, &masked, &options);
 
     let mut blocks = Vec::new();
-    for node in root.descendants() {
-        let data = node.data();
-        let (kind, text) = match &data.value {
-            NodeValue::Paragraph => (BlockKind::Paragraph, collect_text(node)),
-            NodeValue::TableRow(_) => (BlockKind::TableRow, collect_text(node)),
-            NodeValue::CodeBlock(code) => (BlockKind::Code, code.literal.clone()),
-            _ => continue,
-        };
-        let normalized = normalize_text(&text);
-        if normalized.is_empty() {
-            continue;
-        }
-        blocks.push(Block {
-            line: data.sourcepos.start.line,
-            kind,
-            text: collapse_whitespace(&text),
-            word_count: normalized.split_whitespace().count(),
-            normalized,
-            headings: Vec::new(),
-        });
-    }
+    let mut headings = Vec::new();
+    walk_blocks(root, &mut headings, &mut blocks);
     blocks
 }
 
-/// Splits block text into sentences at terminal punctuation.
-pub fn split_sentences(_text: &str) -> Vec<String> {
-    todo!()
+fn is_sentence_boundary(text: &str, terminator_index: usize, terminator: char) -> bool {
+    let rest = &text[terminator_index + terminator.len_utf8()..];
+    if !rest.starts_with(char::is_whitespace) {
+        return false;
+    }
+    let Some(next) = rest.trim_start().chars().next() else {
+        return false;
+    };
+    next.is_uppercase() || next.is_ascii_digit() || BACKTICK.starts_with(next)
+}
+
+fn is_dotted_initialism(token: &str) -> bool {
+    let mut characters = token.chars();
+    let mut has_initial = false;
+    while let Some(letter) = characters.next() {
+        if !letter.is_ascii_alphabetic() {
+            return false;
+        }
+        if characters.next() != Some(DOT) {
+            return false;
+        }
+        has_initial = true;
+    }
+    has_initial
+}
+
+fn ends_with_abbreviation(text: &str, terminator_index: usize) -> bool {
+    let prefix = &text[..=terminator_index];
+    let token = prefix.split_whitespace().next_back().unwrap_or(prefix);
+    let candidate = token
+        .trim_start_matches(|character: char| !character.is_ascii_alphabetic() && character != DOT);
+    NON_TERMINAL_ABBREVIATIONS
+        .iter()
+        .any(|abbreviation| candidate.eq_ignore_ascii_case(abbreviation))
+        || is_dotted_initialism(candidate)
+}
+
+/// Splits whitespace-collapsed block text into trimmed sentences, keeping
+/// abbreviations, dotted initials and internal dots intact.
+pub fn split_sentences(text: &str) -> Vec<String> {
+    let mut sentences = Vec::new();
+    let mut sentence_start = 0;
+    for (index, character) in text.char_indices() {
+        if !SENTENCE_TERMINATORS.contains(&character) {
+            continue;
+        }
+        if !is_sentence_boundary(text, index, character) {
+            continue;
+        }
+        if character == DOT && ends_with_abbreviation(text, index) {
+            continue;
+        }
+        let sentence = text[sentence_start..=index].trim();
+        if !sentence.is_empty() {
+            sentences.push(sentence.to_string());
+        }
+        sentence_start = index + character.len_utf8();
+    }
+    let remainder = text[sentence_start..].trim();
+    if !remainder.is_empty() {
+        sentences.push(remainder.to_string());
+    }
+    sentences
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heading_breadcrumbs_follow_nesting_and_pop_levels() {
+        let blocks = parse_blocks(
+            "Intro text.\n\n# Top\n\n## A\n\n### B\n\nNested text.\n\n## C\n\nFinal text.\n",
+        );
+        let intro = blocks
+            .iter()
+            .find(|block| block.normalized == "intro text")
+            .expect("preamble block");
+        assert!(intro.headings.is_empty());
+        let nested = blocks
+            .iter()
+            .find(|block| block.normalized == "nested text")
+            .expect("nested block");
+        assert_eq!(nested.headings, ["top", "a", "b"]);
+        let final_block = blocks
+            .iter()
+            .find(|block| block.normalized == "final text")
+            .expect("popped block");
+        assert_eq!(final_block.headings, ["top", "c"]);
+        assert!(blocks.iter().all(|block| block.normalized != "top"));
+    }
+
+    #[test]
+    fn list_item_paragraphs_inherit_the_section_heading() {
+        let blocks = parse_blocks("## Guide\n\n- Item one text.\n");
+        let item = blocks
+            .iter()
+            .find(|block| block.normalized == "item one text")
+            .expect("list item block");
+        assert_eq!(item.headings, ["guide"]);
+    }
+
+    #[test]
+    fn table_rows_and_code_blocks_inherit_the_section_heading() {
+        let blocks = parse_blocks(
+            "## Data\n\n| cell one | cell two |\n| --- | --- |\n| cell three | cell four |\n\n### Code\n\n```\ncode block line\n```\n",
+        );
+        let header = blocks
+            .iter()
+            .find(|block| block.normalized == "cell one cell two")
+            .expect("header row");
+        assert_eq!(header.headings, ["data"]);
+        let row = blocks
+            .iter()
+            .find(|block| block.normalized == "cell three cell four")
+            .expect("body row");
+        assert_eq!(row.headings, ["data"]);
+        let code = blocks
+            .iter()
+            .find(|block| block.kind == BlockKind::Code)
+            .expect("code block");
+        assert_eq!(code.headings, ["data", "code"]);
+    }
+
+    #[test]
+    fn blockquote_heading_does_not_leak_to_following_blocks() {
+        let blocks = parse_blocks("# Top\n\n> ## Quoted\n>\n> Quote text.\n\nOutside text.\n");
+        let quote = blocks
+            .iter()
+            .find(|block| block.normalized == "quote text")
+            .expect("quote block");
+        assert_eq!(quote.headings, ["top", "quoted"]);
+        let outside = blocks
+            .iter()
+            .find(|block| block.normalized == "outside text")
+            .expect("outside block");
+        assert_eq!(outside.headings, ["top"]);
+    }
+
+    #[test]
+    fn splits_two_sentences() {
+        assert_eq!(
+            split_sentences("First sentence. Second sentence."),
+            ["First sentence.", "Second sentence."]
+        );
+    }
+
+    #[test]
+    fn keeps_abbreviations_and_initials_inside_sentences() {
+        assert_eq!(
+            split_sentences("Use a tool e.g. This one works."),
+            ["Use a tool e.g. This one works."]
+        );
+        assert_eq!(
+            split_sentences("Use the first i.e. This one works."),
+            ["Use the first i.e. This one works."]
+        );
+        assert_eq!(
+            split_sentences("J. Smith wrote the U.S. report."),
+            ["J. Smith wrote the U.S. report."]
+        );
+        assert_eq!(
+            split_sentences("Ask Dr. Smith about it."),
+            ["Ask Dr. Smith about it."]
+        );
+    }
+
+    #[test]
+    fn splits_after_etc() {
+        assert_eq!(
+            split_sentences("Collect fixes etc. Look for more."),
+            ["Collect fixes etc.", "Look for more."]
+        );
+    }
+
+    #[test]
+    fn keeps_internal_dots_in_file_names_versions_and_paths() {
+        assert_eq!(
+            split_sentences("Edit pudu.toml. Then run it."),
+            ["Edit pudu.toml.", "Then run it."]
+        );
+        assert_eq!(
+            split_sentences("Release v0.2.10. Next release."),
+            ["Release v0.2.10.", "Next release."]
+        );
+        assert_eq!(
+            split_sentences("Open https://example.com/src/main.rs now."),
+            ["Open https://example.com/src/main.rs now."]
+        );
+    }
+
+    #[test]
+    fn splits_after_question_and_exclamation_marks() {
+        assert_eq!(
+            split_sentences("Is it ready? Run it now! Go."),
+            ["Is it ready?", "Run it now!", "Go."]
+        );
+        assert_eq!(
+            split_sentences("Done. `pudu` works. 2 checks remain."),
+            ["Done.", "`pudu` works.", "2 checks remain."]
+        );
+    }
+
+    #[test]
+    fn keeps_short_list_numbers_as_sentences() {
+        assert_eq!(split_sentences("6. Do the thing."), ["6.", "Do the thing."]);
+    }
 }

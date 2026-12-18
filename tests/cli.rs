@@ -4,16 +4,20 @@ mod common;
 
 use common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, DUPLICATE_BLOCK,
-    FIXTURE_TREE_PATH, OTHER_AGENTS_PATH, SKILL_MENTION_BLOCK, SKILL_SOURCE, SUB_AGENTS_PATH,
-    UNKNOWN_FIELD_CONFIG_PATH,
+    FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, MARKDOWN_BLOCK_SEPARATOR, NEAR_DUPLICATE_BLOCK,
+    NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH, REPEATED_SENTENCE,
+    REPEATED_SENTENCE_BLOCK, REPEATED_SENTENCE_OTHER_BLOCK, SECOND_SECTION_HEADING,
+    SKILL_MENTION_BLOCK, SKILL_SOURCE, SUB_AGENTS_PATH, UNKNOWN_FIELD_CONFIG_PATH,
 };
 use pudu::constant::{
-    AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME, EMBEDDED_LABEL,
-    ERRORS_LABEL, EXCERPT_INDENT, FILES_LABEL, FINDING_ID_LABEL, GROUP_INDENT,
-    GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX, LOCATION_SEPARATOR, NAMES_SKILL_LABEL,
-    PAIR_ARROW, RULE_DUPLICATE, RULE_NAMES_SKILL, SEVERITY_ERROR_LABEL, SPACE, WARNINGS_LABEL,
+    AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME,
+    DEFAULT_NEAR_DUPLICATE_THRESHOLD, EMBEDDED_LABEL, ERRORS_LABEL, EXCERPT_INDENT, FILES_LABEL,
+    FINDING_ID_LABEL, GROUP_INDENT, GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX,
+    LOCATION_SEPARATOR, NAMES_SKILL_LABEL, PAIR_ARROW, RULE_DUPLICATE, RULE_NAMES_SKILL,
+    RULE_NEAR_DUPLICATE, RULE_REPEATED_SENTENCE, SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL,
+    SPACE, WARNINGS_LABEL,
 };
-use pudu::markdown::normalize_text;
+use pudu::markdown::{build_excerpt, normalize_text};
 use pudu::report::build_pair_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -35,6 +39,164 @@ fn fixture_tree() -> tempfile::TempDir {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
     common::copy_tree(&fixture, directory.path());
     directory
+}
+
+fn join_blocks(blocks: &[&str]) -> String {
+    blocks.join(MARKDOWN_BLOCK_SEPARATOR)
+}
+
+fn has_rule(value: &serde_json::Value, rule: &str) -> bool {
+    value["findings"]
+        .as_array()
+        .expect("findings array")
+        .iter()
+        .any(|finding| finding["rule"].as_str() == Some(rule))
+}
+
+fn find_finding<'a>(value: &'a serde_json::Value, rule: &str) -> &'a serde_json::Value {
+    value["findings"]
+        .as_array()
+        .expect("findings array")
+        .iter()
+        .find(|finding| finding["rule"].as_str() == Some(rule))
+        .unwrap_or_else(|| panic!("missing finding for rule {rule}"))
+}
+
+#[test]
+fn warnings_report_repeated_sentence_and_near_duplicate() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let root_contents = join_blocks(&[REPEATED_SENTENCE_BLOCK, NEAR_DUPLICATE_BLOCK]);
+    let sub_contents = join_blocks(&[REPEATED_SENTENCE_OTHER_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK]);
+    write_file(directory.path(), AGENTS_FILE_NAME, &root_contents);
+    write_file(directory.path(), SUB_AGENTS_PATH, &sub_contents);
+
+    let output = binary()
+        .arg(directory.path())
+        .args(["--no-embed", "--format", "json"])
+        .output()
+        .expect("run json check");
+    assert_eq!(output.status.code(), Some(0));
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("json output");
+    let findings = value["findings"].as_array().expect("findings array");
+    assert_eq!(findings.len(), 2);
+    assert_eq!(value["summary"]["warnings"].as_u64(), Some(2));
+
+    let repeated = find_finding(&value, RULE_REPEATED_SENTENCE);
+    assert_eq!(repeated["severity"].as_str(), Some(SEVERITY_WARNING_LABEL));
+    assert!(repeated["score"].is_null());
+    assert_eq!(repeated["left"]["path"].as_str(), Some(AGENTS_FILE_NAME));
+    assert_eq!(repeated["left"]["line"].as_u64(), Some(1));
+    assert_eq!(repeated["right"]["path"].as_str(), Some(SUB_AGENTS_PATH));
+    assert_eq!(repeated["right"]["line"].as_u64(), Some(1));
+    assert_eq!(repeated["left_excerpt"].as_str(), Some(REPEATED_SENTENCE));
+    assert_eq!(
+        repeated["right_excerpt"].as_str(),
+        Some(REPEATED_SENTENCE_OTHER_BLOCK)
+    );
+    assert_eq!(
+        repeated["id"].as_str(),
+        Some(
+            build_pair_id(
+                &normalize_text(REPEATED_SENTENCE),
+                &normalize_text(REPEATED_SENTENCE_OTHER_BLOCK)
+            )
+            .as_str()
+        )
+    );
+
+    let near_duplicate = find_finding(&value, RULE_NEAR_DUPLICATE);
+    assert_eq!(
+        near_duplicate["severity"].as_str(),
+        Some(SEVERITY_WARNING_LABEL)
+    );
+    let score = near_duplicate["score"]
+        .as_f64()
+        .expect("near-duplicate carries a score");
+    assert!(score >= f64::from(DEFAULT_NEAR_DUPLICATE_THRESHOLD));
+    assert_eq!(
+        near_duplicate["left"]["path"].as_str(),
+        Some(AGENTS_FILE_NAME)
+    );
+    assert_eq!(
+        near_duplicate["right"]["path"].as_str(),
+        Some(SUB_AGENTS_PATH)
+    );
+    assert_eq!(
+        near_duplicate["left_excerpt"].as_str(),
+        Some(build_excerpt(NEAR_DUPLICATE_BLOCK).as_str())
+    );
+    assert_eq!(
+        near_duplicate["right_excerpt"].as_str(),
+        Some(build_excerpt(NEAR_DUPLICATE_CHANGED_BLOCK).as_str())
+    );
+    assert_eq!(
+        near_duplicate["id"].as_str(),
+        Some(
+            build_pair_id(
+                &normalize_text(NEAR_DUPLICATE_BLOCK),
+                &normalize_text(NEAR_DUPLICATE_CHANGED_BLOCK)
+            )
+            .as_str()
+        )
+    );
+
+    let text = binary()
+        .arg(directory.path())
+        .arg("--no-embed")
+        .output()
+        .expect("run text check");
+    assert_eq!(text.status.code(), Some(0));
+    let text_stdout = String::from_utf8_lossy(&text.stdout);
+    assert!(text_stdout.contains(RULE_REPEATED_SENTENCE));
+    assert!(text_stdout.contains(RULE_NEAR_DUPLICATE));
+
+    let denied = binary()
+        .arg(directory.path())
+        .args(["--no-embed", "--deny-warnings"])
+        .output()
+        .expect("run denied check");
+    assert_eq!(denied.status.code(), Some(1));
+}
+
+#[test]
+fn repeated_sentence_skips_sibling_sections_in_one_document() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let sibling_contents = join_blocks(&[
+        FIRST_SECTION_HEADING,
+        REPEATED_SENTENCE_BLOCK,
+        SECOND_SECTION_HEADING,
+        REPEATED_SENTENCE_OTHER_BLOCK,
+    ]);
+    write_file(directory.path(), AGENTS_FILE_NAME, &sibling_contents);
+
+    let sibling = binary()
+        .arg(directory.path())
+        .args(["--no-embed", "--format", "json"])
+        .output()
+        .expect("run sibling check");
+    assert_eq!(sibling.status.code(), Some(0));
+    let sibling_value: serde_json::Value =
+        serde_json::from_slice(&sibling.stdout).expect("json output");
+    assert!(!has_rule(&sibling_value, RULE_REPEATED_SENTENCE));
+    assert_eq!(sibling_value["summary"]["warnings"].as_u64(), Some(0));
+
+    let nested_contents = join_blocks(&[
+        FIRST_SECTION_HEADING,
+        REPEATED_SENTENCE_BLOCK,
+        NESTED_SECTION_HEADING,
+        REPEATED_SENTENCE_OTHER_BLOCK,
+    ]);
+    write_file(directory.path(), AGENTS_FILE_NAME, &nested_contents);
+
+    let nested = binary()
+        .arg(directory.path())
+        .args(["--no-embed", "--format", "json"])
+        .output()
+        .expect("run nested check");
+    assert_eq!(nested.status.code(), Some(0));
+    let nested_value: serde_json::Value =
+        serde_json::from_slice(&nested.stdout).expect("json output");
+    assert!(has_rule(&nested_value, RULE_REPEATED_SENTENCE));
 }
 
 #[test]

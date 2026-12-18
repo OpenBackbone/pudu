@@ -23,15 +23,21 @@ Give each rule one owner and delete every other copy.
 | Applies to every task in a unit | that unit's AGENTS.md, the narrowest one that covers it |
 | Belongs to one procedure | that procedure's skill |
 | Repeated in two skills | the skill whose procedure it is |
+| `repeated-sentence`, `near-duplicate`, `repeated-in-file` | the owner above: the narrowest `AGENTS.md` if it applies to every task, the procedure's skill if it belongs to one procedure |
 
 - Don't reword a copy to get its score under the threshold. The duplicate is
   still there.
-- `names-skill`: delete the skill reference from AGENTS.md. Agents find skills
-  by their description.
+- `names-own-skill`: delete the skill reference from AGENTS.md. Agents find
+  skills by their description.
+- `repeated-sentence`, `near-duplicate` and `repeated-in-file`: keep one copy
+  at the owner and delete or merge the repeated sentence or block. Don't
+  reword it.
 - Before deleting a copy, check that the owner still has the rule after all
   the edits.
-- Use `pudu allow <ID> --reason` only when the user agrees the two blocks serve
-  different purposes.
+- Accept a semantic match (`repeated-in-skills`, `agents-restates-skill`,
+  `repeated-in-file`) with `pudu allow <ID> --reason` only when the user
+  agrees the two blocks serve different purposes. Fix `repeated-sentence` and
+  `near-duplicate` directly.
 - Moving rules changes agent behaviour. Propose a table (finding → owner →
   action) and wait for approval before editing.
 

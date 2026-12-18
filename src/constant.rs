@@ -70,6 +70,17 @@ pub const FRONTMATTER_DELIMITER: &str = "---";
 /// Maximum characters shown in a finding excerpt.
 pub const EXCERPT_MAX_CHARS: usize = 96;
 
+/// Dot character that separates the parts of dotted abbreviations.
+pub const DOT: char = '.';
+
+/// Characters that can end a sentence.
+pub const SENTENCE_TERMINATORS: &[char] = &['.', '?', '!'];
+
+/// Abbreviations that stay inside a sentence when followed by a word.
+pub const NON_TERMINAL_ABBREVIATIONS: &[&str] = &[
+    "e.g.", "i.e.", "vs.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.",
+];
+
 /// Suffix appended to a truncated excerpt.
 pub const ELLIPSIS: &str = "…";
 
