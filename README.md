@@ -43,13 +43,13 @@ pudu --no-embed      # exact and lexical checks only, no model download
 Example output (ids shortened):
 
 ```text
-error  dup  .opencode/skills/alpha-skill/SKILL.md:8  (2 matches)  id d310c52c…
+error  duplicate  .opencode/skills/alpha-skill/SKILL.md:8  (2 matches)  id d310c52c…
     Deploy only through the pipeline workflow.
   AGENTS.md:5
       Deploy only through the pipeline workflow.
   sub/AGENTS.md:3
       Deploy only through the pipeline workflow.
-error  names-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1  id f5ed2310…
+error  names-own-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1  id f5ed2310…
     Use the skill alpha-skill to run the pipeline.
     names skill `alpha-skill`
 
@@ -60,13 +60,20 @@ error  names-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1  id 
 
 | Rule | Finds | Compares | Method | Severity |
 | --- | --- | --- | --- | --- |
-| `dup` | the same text in two places | any block to any block | exact match after normalising | error |
-| `names-skill` | an `AGENTS.md` that names its own skill | a unit's `AGENTS.md` to its own skill ids | lexical | error |
-| `skill-skill` | two skills saying the same thing | skills to skills | cosine similarity ≥ 0.90 | warning |
-| `agents-skill` | an `AGENTS.md` restating its own skill | a unit's `AGENTS.md` to its own skills | cosine similarity ≥ 0.80 | warning |
+| `duplicate` | the same text in two places | any block to any block | exact match after normalising | error |
+| `names-own-skill` | an `AGENTS.md` that names its own skill | a unit's `AGENTS.md` to its own skill ids | lexical | error |
+| `repeated-sentence` | a sentence repeated in another block | any pair of non-code blocks | a sentence of at least `min_words` words contained as a phrase in the other block's normalised text; equal blocks and sibling sections of one document are skipped | warning |
+| `near-duplicate` | blocks that are nearly the same | any pair of non-code blocks | 8-word shingle Jaccard ≥ 0.60; blocks under 8 words, equal blocks and sibling sections are skipped | warning |
+| `repeated-in-skills` | two skills saying the same thing | skills to skills | cosine similarity ≥ 0.90 | warning |
+| `agents-restates-skill` | an `AGENTS.md` restating its own skill | a unit's `AGENTS.md` to its own skills | cosine similarity ≥ 0.80 | warning |
+| `repeated-in-file` | similar paragraphs within one document | paragraphs of one document to each other | cosine similarity ≥ 0.90; equal blocks and sibling sections are skipped | warning |
 | `stale-allow` | allowlist entries that no longer match | the allowlist to the findings | — | warning |
 
-Code blocks only take part in `dup`.
+Code blocks only take part in `duplicate`. `repeated-in-file` compares
+paragraphs within one document and skips code blocks and table rows.
+`repeated-sentence` and `near-duplicate` run without embeddings; `--no-embed`
+skips the embedding checks (`repeated-in-skills`, `agents-restates-skill`,
+`repeated-in-file`).
 
 ## Commands
 
@@ -113,16 +120,21 @@ min_words = 6
 [thresholds]
 skill_skill = 0.90
 agents_skill = 0.80
+near_duplicate = 0.60
+repeated_in_file = 0.90
 
 [[allow]]
 id = "<finding id>"
 reason = "why the pair is accepted"
 ```
 
-Each finding prints an `id`. When a semantic match (`skill-skill`,
-`agents-skill`) is intended, accept it with `pudu allow <ID> --reason TEXT`; an
-entry that stops matching is reported as `stale-allow`. Errors can't be allowed;
-fix them.
+The existing `skill_skill` and `agents_skill` keys keep their names.
+
+Each finding prints an `id`. When a semantic match (`repeated-in-skills`,
+`agents-restates-skill`, `repeated-in-file`) is intended, accept it with
+`pudu allow <ID> --reason TEXT`; an entry that stops matching is reported as
+`stale-allow`. `repeated-sentence` and `near-duplicate` are not allow-listable;
+fix them directly. Errors can't be allowed; fix them.
 
 ## Development
 

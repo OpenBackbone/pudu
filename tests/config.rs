@@ -4,6 +4,22 @@ mod common;
 
 use common::constant::{PARTIAL_CONFIG_TOML, UNKNOWN_FIELD_CONFIG_TOML};
 use pudu::config::{Config, Thresholds, build_toml};
+use pudu::constant::{
+    DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_NEAR_DUPLICATE_THRESHOLD,
+    DEFAULT_REPEATED_IN_FILE_THRESHOLD, DEFAULT_SKILL_SKILL_THRESHOLD,
+};
+
+#[test]
+fn threshold_defaults_cover_every_check() {
+    let thresholds = Thresholds::default();
+    assert_eq!(thresholds.skill_skill, DEFAULT_SKILL_SKILL_THRESHOLD);
+    assert_eq!(thresholds.agents_skill, DEFAULT_AGENTS_SKILL_THRESHOLD);
+    assert_eq!(thresholds.near_duplicate, DEFAULT_NEAR_DUPLICATE_THRESHOLD);
+    assert_eq!(
+        thresholds.repeated_in_file,
+        DEFAULT_REPEATED_IN_FILE_THRESHOLD
+    );
+}
 
 #[test]
 fn default_round_trips_through_toml() {

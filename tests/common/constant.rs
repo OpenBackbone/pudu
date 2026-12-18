@@ -40,3 +40,32 @@ pub const BETA_SKILL_PATH: &str = ".opencode/skills/beta-skill/SKILL.md";
 
 /// Minimal skill file content in CLI grouping tests.
 pub const SKILL_SOURCE: &str = "# Skill\n";
+
+/// Block carrying the shared sentence in CLI repeated-sentence tests.
+pub const REPEATED_SENTENCE_BLOCK: &str =
+    "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.";
+
+/// Block repeating the shared sentence in CLI repeated-sentence tests.
+pub const REPEATED_SENTENCE_OTHER_BLOCK: &str =
+    "Shared sentence here has many words. Another sentence entirely different now.";
+
+/// Sentence repeated across blocks in CLI tests.
+pub const REPEATED_SENTENCE: &str = "Shared sentence here has many words.";
+
+/// Long block for CLI near-duplicate tests.
+pub const NEAR_DUPLICATE_BLOCK: &str = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.";
+
+/// Long block differing in one word for CLI near-duplicate tests.
+pub const NEAR_DUPLICATE_CHANGED_BLOCK: &str = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen changed.";
+
+/// Blank-line separator between markdown blocks in CLI fixtures.
+pub const MARKDOWN_BLOCK_SEPARATOR: &str = "\n\n";
+
+/// Heading of the first section in sibling-heading CLI tests.
+pub const FIRST_SECTION_HEADING: &str = "## First";
+
+/// Heading of the second sibling section in sibling-heading CLI tests.
+pub const SECOND_SECTION_HEADING: &str = "## Second";
+
+/// Heading nested under the first section in non-sibling CLI tests.
+pub const NESTED_SECTION_HEADING: &str = "### Nested";

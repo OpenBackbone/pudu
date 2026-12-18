@@ -36,6 +36,16 @@ pub const DEFAULT_SKILL_SKILL_THRESHOLD: f32 = 0.90;
 /// Default similarity threshold between a unit's AGENTS.md and its skills.
 pub const DEFAULT_AGENTS_SKILL_THRESHOLD: f32 = 0.80;
 
+/// Default shingle Jaccard similarity threshold between two blocks for `near-duplicate`.
+pub const DEFAULT_NEAR_DUPLICATE_THRESHOLD: f32 = 0.60;
+
+/// Default cosine similarity threshold between two paragraphs of one document
+/// for `repeated-in-file`.
+pub const DEFAULT_REPEATED_IN_FILE_THRESHOLD: f32 = 0.90;
+
+/// Number of words in each word shingle used for near-duplicate detection.
+pub const SHINGLE_WORDS: usize = 8;
+
 /// Id of the embedding model, part of every cache key.
 pub const EMBEDDING_MODEL_ID: &str = "bge-small-en-v1.5";
 
@@ -60,20 +70,41 @@ pub const FRONTMATTER_DELIMITER: &str = "---";
 /// Maximum characters shown in a finding excerpt.
 pub const EXCERPT_MAX_CHARS: usize = 96;
 
+/// Dot character that separates the parts of dotted abbreviations.
+pub const DOT: char = '.';
+
+/// Characters other than `DOT` that can end a sentence.
+pub const SENTENCE_TERMINATORS: &[char] = &['?', '!'];
+
+/// Abbreviations that stay inside a sentence when followed by a word.
+pub const NON_TERMINAL_ABBREVIATIONS: &[&str] = &[
+    "e.g.", "i.e.", "vs.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.",
+];
+
 /// Suffix appended to a truncated excerpt.
 pub const ELLIPSIS: &str = "…";
 
 /// Rule id for exact duplicate blocks.
-pub const RULE_DUPLICATE: &str = "dup";
+pub const RULE_DUPLICATE: &str = "duplicate";
 
 /// Rule id for an AGENTS.md that names one of its own skills.
-pub const RULE_NAMES_SKILL: &str = "names-skill";
+pub const RULE_NAMES_OWN_SKILL: &str = "names-own-skill";
 
 /// Rule id for similar skill blocks.
-pub const RULE_SKILL_SKILL: &str = "skill-skill";
+pub const RULE_REPEATED_IN_SKILLS: &str = "repeated-in-skills";
 
 /// Rule id for similar AGENTS.md and own-skill blocks.
-pub const RULE_AGENTS_SKILL: &str = "agents-skill";
+pub const RULE_AGENTS_RESTATES_SKILL: &str = "agents-restates-skill";
+
+/// Rule id for a sentence repeated in another non-code block, within or
+/// across documents.
+pub const RULE_REPEATED_SENTENCE: &str = "repeated-sentence";
+
+/// Rule id for near-duplicate blocks, within or across documents.
+pub const RULE_NEAR_DUPLICATE: &str = "near-duplicate";
+
+/// Rule id for similar paragraphs within one document.
+pub const RULE_REPEATED_IN_FILE: &str = "repeated-in-file";
 
 /// Rule id for an allowlist entry that matches nothing.
 pub const RULE_STALE_ALLOW: &str = "stale-allow";
