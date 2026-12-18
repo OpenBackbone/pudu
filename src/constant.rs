@@ -73,8 +73,8 @@ pub const EXCERPT_MAX_CHARS: usize = 96;
 /// Dot character that separates the parts of dotted abbreviations.
 pub const DOT: char = '.';
 
-/// Characters that can end a sentence.
-pub const SENTENCE_TERMINATORS: &[char] = &['.', '?', '!'];
+/// Characters other than `DOT` that can end a sentence.
+pub const SENTENCE_TERMINATORS: &[char] = &['?', '!'];
 
 /// Abbreviations that stay inside a sentence when followed by a word.
 pub const NON_TERMINAL_ABBREVIATIONS: &[&str] = &[
@@ -88,18 +88,19 @@ pub const ELLIPSIS: &str = "…";
 pub const RULE_DUPLICATE: &str = "duplicate";
 
 /// Rule id for an AGENTS.md that names one of its own skills.
-pub const RULE_NAMES_SKILL: &str = "names-own-skill";
+pub const RULE_NAMES_OWN_SKILL: &str = "names-own-skill";
 
 /// Rule id for similar skill blocks.
-pub const RULE_SKILL_SKILL: &str = "repeated-in-skills";
+pub const RULE_REPEATED_IN_SKILLS: &str = "repeated-in-skills";
 
 /// Rule id for similar AGENTS.md and own-skill blocks.
-pub const RULE_AGENTS_SKILL: &str = "agents-restates-skill";
+pub const RULE_AGENTS_RESTATES_SKILL: &str = "agents-restates-skill";
 
-/// Rule id for a sentence repeated within one document.
+/// Rule id for a sentence repeated in another non-code block, within or
+/// across documents.
 pub const RULE_REPEATED_SENTENCE: &str = "repeated-sentence";
 
-/// Rule id for near-duplicate blocks across documents.
+/// Rule id for near-duplicate blocks, within or across documents.
 pub const RULE_NEAR_DUPLICATE: &str = "near-duplicate";
 
 /// Rule id for similar paragraphs within one document.

@@ -26,7 +26,8 @@ pub struct Block {
     pub line: usize,
     /// Kind of block.
     pub kind: BlockKind,
-    /// Plain text with markup removed and whitespace collapsed.
+    /// Text with markup removed and whitespace collapsed, keeping backticks
+    /// around inline code.
     pub text: String,
     /// Normalised text used for matching, hashing and embedding.
     pub normalized: String,
@@ -130,7 +131,11 @@ pub fn build_excerpt(text: &str) -> String {
 fn append_text<'a>(node: &'a AstNode<'a>, out: &mut String) {
     match &node.data().value {
         NodeValue::Text(text) => out.push_str(text),
-        NodeValue::Code(code) => out.push_str(&code.literal),
+        NodeValue::Code(code) => {
+            out.push_str(BACKTICK);
+            out.push_str(&code.literal);
+            out.push_str(BACKTICK);
+        }
         NodeValue::SoftBreak | NodeValue::LineBreak => out.push_str(SPACE),
         _ => {
             for child in node.children() {
@@ -259,15 +264,42 @@ fn is_dotted_initialism(token: &str) -> bool {
     has_initial
 }
 
-fn ends_with_abbreviation(text: &str, terminator_index: usize) -> bool {
+fn trim_abbreviation_candidate(token: &str) -> &str {
+    token.trim_start_matches(|character: char| !character.is_ascii_alphabetic() && character != DOT)
+}
+
+fn is_single_letter_initialism(token: &str) -> bool {
+    let mut characters = token.chars();
+    matches!(characters.next(), Some(letter) if letter.is_ascii_alphabetic())
+        && characters.next() == Some(DOT)
+        && characters.next().is_none()
+}
+
+fn starts_sentence_or_follows_dotted_initial(sentence_fragment: &str) -> bool {
+    let mut tokens = sentence_fragment.split_whitespace().rev().skip(1);
+    let Some(previous) = tokens.next() else {
+        return true;
+    };
+    is_dotted_initialism(trim_abbreviation_candidate(previous))
+}
+
+fn ends_with_abbreviation(text: &str, sentence_start: usize, terminator_index: usize) -> bool {
     let prefix = &text[..=terminator_index];
     let token = prefix.split_whitespace().next_back().unwrap_or(prefix);
-    let candidate = token
-        .trim_start_matches(|character: char| !character.is_ascii_alphabetic() && character != DOT);
-    NON_TERMINAL_ABBREVIATIONS
+    let candidate = trim_abbreviation_candidate(token);
+    if NON_TERMINAL_ABBREVIATIONS
         .iter()
         .any(|abbreviation| candidate.eq_ignore_ascii_case(abbreviation))
-        || is_dotted_initialism(candidate)
+    {
+        return true;
+    }
+    if !is_dotted_initialism(candidate) {
+        return false;
+    }
+    if !is_single_letter_initialism(candidate) {
+        return true;
+    }
+    starts_sentence_or_follows_dotted_initial(&text[sentence_start..=terminator_index])
 }
 
 /// Splits whitespace-collapsed block text into trimmed sentences, keeping
@@ -276,13 +308,13 @@ pub fn split_sentences(text: &str) -> Vec<String> {
     let mut sentences = Vec::new();
     let mut sentence_start = 0;
     for (index, character) in text.char_indices() {
-        if !SENTENCE_TERMINATORS.contains(&character) {
+        if character != DOT && !SENTENCE_TERMINATORS.contains(&character) {
             continue;
         }
         if !is_sentence_boundary(text, index, character) {
             continue;
         }
-        if character == DOT && ends_with_abbreviation(text, index) {
+        if character == DOT && ends_with_abbreviation(text, sentence_start, index) {
             continue;
         }
         let sentence = text[sentence_start..=index].trim();
@@ -381,6 +413,20 @@ mod tests {
     }
 
     #[test]
+    fn parse_blocks_keeps_inline_code_backticks_and_splits_sentence() {
+        let blocks = parse_blocks("Done here now. `cargo fmt` must pass before commit.\n");
+        let block = blocks.first().expect("paragraph block");
+        assert_eq!(
+            block.text,
+            "Done here now. `cargo fmt` must pass before commit."
+        );
+        assert_eq!(
+            split_sentences(&block.text),
+            ["Done here now.", "`cargo fmt` must pass before commit."]
+        );
+    }
+
+    #[test]
     fn keeps_abbreviations_and_initials_inside_sentences() {
         assert_eq!(
             split_sentences("Use a tool e.g. This one works."),
@@ -397,6 +443,18 @@ mod tests {
         assert_eq!(
             split_sentences("Ask Dr. Smith about it."),
             ["Ask Dr. Smith about it."]
+        );
+    }
+
+    #[test]
+    fn keeps_chained_initials_but_splits_after_single_letter_words() {
+        assert_eq!(
+            split_sentences("J. K. Rowling wrote the books."),
+            ["J. K. Rowling wrote the books."]
+        );
+        assert_eq!(
+            split_sentences("Use plan B. Then continue."),
+            ["Use plan B.", "Then continue."]
         );
     }
 

@@ -3,9 +3,10 @@
 use crate::Error;
 use crate::config::Config;
 use crate::constant::{
-    BACKTICK, CONFIG_FILE_NAME, FIRST_LINE, NAMES_SKILL_LABEL, RULE_AGENTS_SKILL, RULE_DUPLICATE,
-    RULE_NAMES_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE,
-    RULE_SKILL_SKILL, RULE_STALE_ALLOW, SHINGLE_WORDS, SKILL_WORD, SPACE,
+    BACKTICK, CONFIG_FILE_NAME, FIRST_LINE, NAMES_SKILL_LABEL, RULE_AGENTS_RESTATES_SKILL,
+    RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE,
+    RULE_REPEATED_IN_SKILLS, RULE_REPEATED_SENTENCE, RULE_STALE_ALLOW, SHINGLE_WORDS, SKILL_WORD,
+    SPACE,
 };
 use crate::discovery::{Scope, Unit, discover};
 use crate::embedding::{compute_cosine_similarity, embed_unique};
@@ -49,6 +50,15 @@ pub struct Analysis {
 struct BlockReference<'a> {
     path: &'a str,
     block: &'a Block,
+}
+
+/// One sentence eligible for the repeated-sentence check.
+#[derive(Debug, Clone)]
+struct EligibleSentence {
+    /// Original sentence text for the finding excerpt.
+    text: String,
+    /// Normalised sentence text for matching and the finding id.
+    normalized: String,
 }
 
 fn read_document(root: &Path, display: &str, config: &Config) -> Result<Document, Error> {
@@ -191,26 +201,35 @@ fn build_repeated_sentence_finding(
     }
 }
 
+fn collect_eligible_sentences(block: &Block, config: &Config) -> Vec<EligibleSentence> {
+    let mut sentences = Vec::new();
+    for sentence in split_sentences(&block.text) {
+        let normalized = normalize_text(&sentence);
+        if normalized.is_empty() || normalized.split_whitespace().count() < config.min_words {
+            continue;
+        }
+        sentences.push(EligibleSentence {
+            text: sentence,
+            normalized,
+        });
+    }
+    sentences
+}
+
 fn find_repeated_sentence(
     carrier: &BlockReference<'_>,
     other: &BlockReference<'_>,
-    config: &Config,
+    sentences: &[EligibleSentence],
 ) -> Option<Finding> {
-    for sentence in split_sentences(&carrier.block.text) {
-        let sentence_normalized = normalize_text(&sentence);
-        if sentence_normalized.is_empty()
-            || sentence_normalized.split_whitespace().count() < config.min_words
-        {
-            continue;
-        }
-        if !contains_phrase(&other.block.normalized, &sentence_normalized) {
+    for sentence in sentences {
+        if !contains_phrase(&other.block.normalized, &sentence.normalized) {
             continue;
         }
         return Some(build_repeated_sentence_finding(
             carrier,
             other,
-            &sentence,
-            &sentence_normalized,
+            &sentence.text,
+            &sentence.normalized,
         ));
     }
     None
@@ -221,17 +240,21 @@ fn find_repeated_sentences(
     config: &Config,
 ) -> Vec<Finding> {
     let blocks = collect_semantic_blocks(documents);
+    let sentences: Vec<Vec<EligibleSentence>> = blocks
+        .iter()
+        .map(|block_reference| collect_eligible_sentences(block_reference.block, config))
+        .collect();
     let mut findings = Vec::new();
     for (first_index, left) in blocks.iter().enumerate() {
-        for right in blocks.iter().skip(first_index + 1) {
+        for (second_index, right) in blocks.iter().enumerate().skip(first_index + 1) {
             if should_skip_pair(left, right) {
                 continue;
             }
-            if let Some(finding) = find_repeated_sentence(left, right, config) {
+            if let Some(finding) = find_repeated_sentence(left, right, &sentences[first_index]) {
                 findings.push(finding);
                 continue;
             }
-            if let Some(finding) = find_repeated_sentence(right, left, config) {
+            if let Some(finding) = find_repeated_sentence(right, left, &sentences[second_index]) {
                 findings.push(finding);
             }
         }
@@ -287,7 +310,7 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
                 };
                 findings.push(Finding {
                     id: build_pair_id(&block.normalized, &skill_id),
-                    rule: RULE_NAMES_SKILL,
+                    rule: RULE_NAMES_OWN_SKILL,
                     severity: Severity::Error,
                     score: None,
                     left: Location {
@@ -412,7 +435,7 @@ fn find_semantic_findings(
                         continue;
                     }
                     let finding =
-                        build_similarity_finding(RULE_SKILL_SKILL, similarity, left, right);
+                        build_similarity_finding(RULE_REPEATED_IN_SKILLS, similarity, left, right);
                     record(finding, &mut used_allow);
                 }
             }
@@ -434,8 +457,12 @@ fn find_semantic_findings(
                     if similarity < config.thresholds.agents_skill {
                         continue;
                     }
-                    let finding =
-                        build_similarity_finding(RULE_AGENTS_SKILL, similarity, left, &right);
+                    let finding = build_similarity_finding(
+                        RULE_AGENTS_RESTATES_SKILL,
+                        similarity,
+                        left,
+                        &right,
+                    );
                     record(finding, &mut used_allow);
                 }
             }
@@ -715,6 +742,36 @@ mod tests {
             ),
         ]);
         assert!(find_repeated_sentences(&documents, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn repeated_sentence_reports_sentence_starting_with_inline_code() {
+        let inline_sentence = "`cargo fmt` must pass before every commit.";
+        let documents = build_documents(vec![build_document(
+            "one/AGENTS.md",
+            vec![
+                build_block(&format!(
+                    "Alpha beta gamma delta epsilon zeta. {inline_sentence}"
+                )),
+                build_block(&format!(
+                    "Zeta sentence here starts first. {inline_sentence}"
+                )),
+            ],
+        )]);
+        let findings = find_repeated_sentences(&documents, &Config::default());
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.rule, RULE_REPEATED_SENTENCE);
+        assert_eq!(finding.left_excerpt, inline_sentence);
+        assert_eq!(
+            finding.id,
+            build_pair_id(
+                &normalize_text(inline_sentence),
+                &normalize_text(&format!(
+                    "Zeta sentence here starts first. {inline_sentence}"
+                ))
+            )
+        );
     }
 
     #[test]

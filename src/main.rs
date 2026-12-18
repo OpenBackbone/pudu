@@ -449,7 +449,9 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pudu::constant::{RULE_AGENTS_SKILL, RULE_DUPLICATE, RULE_NAMES_SKILL, RULE_SKILL_SKILL};
+    use pudu::constant::{
+        RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_REPEATED_IN_SKILLS,
+    };
     use pudu::report::Location;
 
     /// Summary of one group used to assert the text output order.
@@ -487,7 +489,7 @@ mod tests {
         let findings = vec![
             build_finding(
                 Severity::Warning,
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 Some(0.85),
                 build_location("a.md", 3),
                 build_location("b.md", 7),
@@ -495,7 +497,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 Some(0.80),
                 build_location("a.md", 3),
                 build_location("c.md", 9),
@@ -519,7 +521,7 @@ mod tests {
         let findings = vec![
             build_finding(
                 Severity::Warning,
-                RULE_NAMES_SKILL,
+                RULE_NAMES_OWN_SKILL,
                 Some(0.70),
                 build_location("d.md", 1),
                 build_location("r.md", 1),
@@ -527,7 +529,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 Some(0.80),
                 build_location("b.md", 1),
                 build_location("r.md", 1),
@@ -543,7 +545,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_NAMES_SKILL,
+                RULE_NAMES_OWN_SKILL,
                 Some(0.95),
                 build_location("d.md", 1),
                 build_location("r.md", 1),
@@ -551,7 +553,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 Some(0.90),
                 build_location("b.md", 1),
                 build_location("r.md", 1),
@@ -559,7 +561,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 Some(0.90),
                 build_location("a.md", 5),
                 build_location("r.md", 1),
@@ -567,7 +569,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 Some(0.90),
                 build_location("c.md", 2),
                 build_location("r.md", 1),
@@ -575,7 +577,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 Some(0.90),
                 build_location("a.md", 2),
                 build_location("r.md", 1),
@@ -591,7 +593,7 @@ mod tests {
             ),
             build_finding(
                 Severity::Warning,
-                RULE_NAMES_SKILL,
+                RULE_NAMES_OWN_SKILL,
                 None,
                 build_location("a.md", 1),
                 build_location("r.md", 1),
@@ -617,7 +619,7 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.95),
-                RULE_NAMES_SKILL,
+                RULE_NAMES_OWN_SKILL,
                 "d.md",
                 1,
                 2,
@@ -625,7 +627,7 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.90),
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 "c.md",
                 2,
                 1,
@@ -633,7 +635,7 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.90),
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 "a.md",
                 2,
                 1,
@@ -641,7 +643,7 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.90),
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 "a.md",
                 5,
                 1,
@@ -649,7 +651,7 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.90),
-                RULE_SKILL_SKILL,
+                RULE_REPEATED_IN_SKILLS,
                 "b.md",
                 1,
                 1,
@@ -657,13 +659,13 @@ mod tests {
             (
                 Severity::Warning,
                 Some(0.80),
-                RULE_AGENTS_SKILL,
+                RULE_AGENTS_RESTATES_SKILL,
                 "b.md",
                 1,
                 1,
             ),
             (Severity::Warning, None, RULE_DUPLICATE, "a.md", 1, 1),
-            (Severity::Warning, None, RULE_NAMES_SKILL, "a.md", 1, 1),
+            (Severity::Warning, None, RULE_NAMES_OWN_SKILL, "a.md", 1, 1),
         ];
         assert_eq!(actual, expected);
     }
