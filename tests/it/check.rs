@@ -12,15 +12,17 @@ use crate::common::constant::{
     CHECK_SIBLING_HEADINGS_SIBLING_PATH, CHECK_SINGLE_WORD_PATH, CHECK_SINGLE_WORD_SKILL_ID,
     CHECK_SKILL_PHRASE_MENTION_PATH, CHECK_SKILL_PHRASE_NON_MENTION_PATH, DOCUMENT_ONE_PATH,
     DOCUMENT_TWO_PATH, INLINE_CODE_SECOND_BLOCK, INLINE_CODE_SENTENCE, NEAR_DUPLICATE_BLOCK,
-    NEAR_DUPLICATE_CHANGED_BLOCK, REPEATED_SENTENCE, REPEATED_SENTENCE_OTHER_BLOCK,
+    NEAR_DUPLICATE_CHANGED_BLOCK, PARAGRAPH_CODE_NORMALIZED, PARAGRAPH_SKILL_NORMALIZED,
+    PARAGRAPH_TABLE_ROW_NORMALIZED, REPEATED_SENTENCE, REPEATED_SENTENCE_NORMALIZED,
+    REPEATED_SENTENCE_OTHER_BLOCK,
 };
 use crate::common::embedding::FixedEmbedder;
 use pudu::check::{Analysis, analyze};
 use pudu::config::Config;
 use pudu::constant::{
     AGENTS_FILE_NAME, BACKTICK, DEFAULT_NEAR_DUPLICATE_THRESHOLD, NAMES_SKILL_LABEL,
-    RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE,
-    RULE_REPEATED_SENTENCE, SPACE,
+    RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE,
+    RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE, SPACE,
 };
 use pudu::embedding::Embed;
 use pudu::markdown::{build_excerpt, normalize_text};
@@ -117,7 +119,7 @@ fn repeated_sentence_reports_once_per_unordered_pair() {
     assert_eq!(
         finding.id,
         build_pair_id(
-            &normalize_text(REPEATED_SENTENCE),
+            REPEATED_SENTENCE_NORMALIZED,
             &normalize_text(REPEATED_SENTENCE_OTHER_BLOCK)
         )
     );
@@ -235,14 +237,25 @@ fn near_duplicate_matches_across_documents_under_sibling_headings() {
 fn paragraph_collection_excludes_code_and_table_rows() {
     let mut embedder = FixedEmbedder::new(vec![1.0_f32]);
     let analysis = analyze_fixture_with_embedder(CHECK_PARAGRAPH_COLLECTION_PATH, &mut embedder);
-    assert_eq!(analysis.blocks, 4);
-    assert_eq!(analysis.embedded_blocks, 3);
+    assert_eq!(analysis.blocks, 5);
+    assert_eq!(analysis.embedded_blocks, 4);
+    let received_texts = embedder.get_received_texts();
+    assert!(received_texts.contains(&PARAGRAPH_TABLE_ROW_NORMALIZED.to_string()));
+    assert!(received_texts.contains(&PARAGRAPH_SKILL_NORMALIZED.to_string()));
+    assert!(!received_texts.contains(&PARAGRAPH_CODE_NORMALIZED.to_string()));
+
     let repeated_in_file = get_findings_for_rule(&analysis.findings, RULE_REPEATED_IN_FILE);
-    assert_eq!(analysis.findings.len(), 1);
     assert_eq!(repeated_in_file.len(), 1);
     let finding = repeated_in_file[0];
     assert_eq!(finding.left.path, AGENTS_FILE_NAME);
     assert_eq!(finding.left.line, 1);
     assert_eq!(finding.right.path, AGENTS_FILE_NAME);
     assert_eq!(finding.right.line, 3);
+
+    let restated = get_findings_for_rule(&analysis.findings, RULE_AGENTS_RESTATES_SKILL);
+    assert_eq!(restated.len(), 3);
+    let mut restated_lines: Vec<usize> = restated.iter().map(|finding| finding.left.line).collect();
+    restated_lines.sort_unstable();
+    assert_eq!(restated_lines, [1, 3, 7]);
+    assert_eq!(analysis.findings.len(), 4);
 }

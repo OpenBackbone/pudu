@@ -33,19 +33,12 @@ struct JsonReport<'a> {
     summary: &'a Summary,
 }
 
-/// Findings that share a header key, in the order they were reported.
-#[derive(Debug)]
-pub struct FindingGroup<'a> {
-    /// Severity shared by the grouped findings.
-    pub severity: Severity,
-    /// Rule shared by the grouped findings.
-    pub rule: &'static str,
-    /// Path of the first location shared by the grouped findings.
-    pub left_path: &'a str,
-    /// Line of the first location shared by the grouped findings.
-    pub left_line: usize,
-    /// Grouped findings in their reported order.
-    pub findings: Vec<&'a Finding>,
+struct FindingGroup<'a> {
+    severity: Severity,
+    rule: &'static str,
+    left_path: &'a str,
+    left_line: usize,
+    findings: Vec<&'a Finding>,
 }
 
 /// Builds the error, warning and count summary of an analysis.
@@ -79,7 +72,7 @@ fn contains_finding(group: &FindingGroup<'_>, finding: &Finding) -> bool {
 }
 
 /// Returns the highest score in a group, ignoring findings without one.
-pub fn get_group_score(group: &FindingGroup<'_>) -> Option<f32> {
+fn get_group_score(group: &FindingGroup<'_>) -> Option<f32> {
     group
         .findings
         .iter()
@@ -117,7 +110,7 @@ fn get_shared_id<'a>(group: &FindingGroup<'a>) -> Option<&'a str> {
 }
 
 /// Groups findings by severity, rule and first location in sorted order.
-pub fn build_finding_groups(findings: &[Finding]) -> Vec<FindingGroup<'_>> {
+fn build_finding_groups(findings: &[Finding]) -> Vec<FindingGroup<'_>> {
     let mut groups: Vec<FindingGroup<'_>> = Vec::new();
     for finding in findings {
         match groups
@@ -173,15 +166,8 @@ fn build_finding_lines(finding: &Finding, painter: &Painter) -> Vec<String> {
     ]
 }
 
-/// Prints one finding as its pair line and both excerpts.
-fn print_finding(finding: &Finding, painter: &Painter) {
-    for line in build_finding_lines(finding, painter) {
-        println!("{line}");
-    }
-}
-
 /// Builds the header, shared excerpt and indented matches of a finding group.
-pub fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec<String> {
+fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec<String> {
     let Some(first) = group.findings.first() else {
         return Vec::new();
     };
@@ -242,28 +228,30 @@ pub fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) ->
     lines
 }
 
-/// Prints a finding group header, shared excerpt and its indented matches.
-fn print_finding_group(group: &FindingGroup<'_>, painter: &Painter) {
-    for line in build_finding_group_lines(group, painter) {
-        println!("{line}");
-    }
-}
-
-/// Prints all findings in grouped text form followed by the summary line.
-pub(crate) fn print_text_findings(findings: &[Finding], summary: &Summary, painter: &Painter) {
-    for group in build_finding_groups(findings) {
-        match group.findings.as_slice() {
-            [finding] => print_finding(finding, painter),
-            _ => print_finding_group(&group, painter),
-        }
-    }
-    if !findings.is_empty() {
-        println!();
-    }
-    println!(
+fn build_summary_line(summary: &Summary) -> String {
+    format!(
         "{}{SPACE}{ERRORS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{WARNINGS_LABEL}{SUMMARY_DETAIL_PREFIX}{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
         summary.errors, summary.warnings, summary.files, summary.blocks, summary.embedded_blocks
-    );
+    )
+}
+
+/// Builds the grouped text report with its summary line.
+pub fn build_text_report(analysis: &Analysis, painter: &Painter) -> String {
+    let summary = build_summary(analysis);
+    let mut lines = Vec::new();
+    for group in build_finding_groups(&analysis.findings) {
+        match group.findings.as_slice() {
+            [finding] => lines.extend(build_finding_lines(finding, painter)),
+            _ => lines.extend(build_finding_group_lines(&group, painter)),
+        }
+    }
+    if !analysis.findings.is_empty() {
+        lines.push(String::new());
+    }
+    lines.push(build_summary_line(&summary));
+    let mut report = lines.join("\n");
+    report.push('\n');
+    report
 }
 
 /// Prints the JSON report followed by a newline.

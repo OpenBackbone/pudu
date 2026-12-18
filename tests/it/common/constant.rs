@@ -6,8 +6,10 @@ pub const FIXTURE_TREE_PATH: &str = "tests/data/tree";
 /// Configuration fixture with a missing fields set.
 pub const PARTIAL_CONFIG_TOML: &str = include_str!("../../data/config/partial.toml");
 
-/// Configuration fixture with an unknown field.
+/// Path of the configuration fixture with an unknown field.
 pub const UNKNOWN_FIELD_CONFIG_PATH: &str = "tests/data/config/unknown_field.toml";
+
+/// Configuration fixture with an unknown field.
 pub const UNKNOWN_FIELD_CONFIG_TOML: &str = include_str!("../../data/config/unknown_field.toml");
 
 /// Markdown fixture with frontmatter, lists, a table and a code block.
@@ -41,21 +43,24 @@ pub const BETA_SKILL_PATH: &str = ".opencode/skills/beta-skill/SKILL.md";
 /// Minimal skill file content in CLI grouping tests.
 pub const SKILL_SOURCE: &str = "# Skill\n";
 
-/// Block carrying the shared sentence in CLI repeated-sentence tests.
+/// Block carrying the shared sentence in repeated-sentence tests.
 pub const REPEATED_SENTENCE_BLOCK: &str =
     "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.";
 
-/// Block repeating the shared sentence in CLI repeated-sentence tests.
+/// Block repeating the shared sentence in repeated-sentence tests.
 pub const REPEATED_SENTENCE_OTHER_BLOCK: &str =
     "Shared sentence here has many words. Another sentence entirely different now.";
 
-/// Sentence repeated across blocks in CLI tests.
+/// Sentence repeated across blocks in repeated-sentence tests.
 pub const REPEATED_SENTENCE: &str = "Shared sentence here has many words.";
 
-/// Long block for CLI near-duplicate tests.
+/// Normalised form of the repeated sentence.
+pub const REPEATED_SENTENCE_NORMALIZED: &str = "shared sentence here has many words";
+
+/// Long block for near-duplicate tests.
 pub const NEAR_DUPLICATE_BLOCK: &str = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.";
 
-/// Long block differing in one word for CLI near-duplicate tests.
+/// Long block differing in one word for near-duplicate tests.
 pub const NEAR_DUPLICATE_CHANGED_BLOCK: &str = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen changed.";
 
 /// Blank-line separator between markdown blocks in CLI fixtures.
@@ -231,3 +236,30 @@ pub const DOCUMENT_ONE_PATH: &str = "one/AGENTS.md";
 
 /// Display path of the second document in multi-document check fixtures.
 pub const DOCUMENT_TWO_PATH: &str = "two/AGENTS.md";
+
+/// Tolerance for cosine similarity comparisons in tests.
+pub const COSINE_TOLERANCE: f32 = 1e-6;
+
+/// Score of the first finding in the rendered group test.
+pub const OUTPUT_SCORE_FIRST: f32 = 0.85;
+
+/// Score of the second finding in the rendered group test and a sort fixture.
+pub const OUTPUT_SCORE_SECOND: f32 = 0.80;
+
+/// Low score in the sort fixture.
+pub const OUTPUT_SCORE_LOW: f32 = 0.70;
+
+/// High score in the sort fixture.
+pub const OUTPUT_SCORE_HIGH: f32 = 0.95;
+
+/// Middle score in the sort fixture.
+pub const OUTPUT_SCORE_MIDDLE: f32 = 0.90;
+
+/// Normalised table-row text in the paragraph collection fixture.
+pub const PARAGRAPH_TABLE_ROW_NORMALIZED: &str = "table alpha beta gamma delta epsilon zeta three";
+
+/// Normalised code text in the paragraph collection fixture.
+pub const PARAGRAPH_CODE_NORMALIZED: &str = "code alpha beta gamma delta epsilon zeta four";
+
+/// Normalised skill text in the paragraph collection fixture.
+pub const PARAGRAPH_SKILL_NORMALIZED: &str = "skill alpha beta gamma delta epsilon zeta five";

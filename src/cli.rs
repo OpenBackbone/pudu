@@ -1,25 +1,23 @@
-//! Command handlers for the pudu binary.
+//! Command-line parsing and handlers for the pudu binary.
 
 use crate::check::analyze;
 use crate::config::{self, AllowEntry, Config};
 use crate::constant::{
-    ALLOW_EXISTS_PREFIX, ALLOW_WROTE_CONNECTOR, ALLOW_WROTE_PREFIX, CONFIG_FILE_NAME, ERROR_PREFIX,
-    EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, INIT_WROTE_PREFIX, STYLE_ERROR, STYLE_SUCCESS,
-    STYLE_WARNING,
+    ALLOW_EXISTS_PREFIX, ALLOW_WROTE_CONNECTOR, ALLOW_WROTE_PREFIX, CLI_ABOUT, CONFIG_FILE_NAME,
+    ERROR_PREFIX, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, INIT_WROTE_PREFIX, PACKAGE_NAME,
+    PATH_ARGUMENT_NAME, ROOT_DISPLAY, STYLE_ERROR, STYLE_SUCCESS, STYLE_WARNING,
 };
 use crate::discovery::discover;
 use crate::embedding::CachedEmbedder;
-use crate::output::{
-    build_summary, print_json, print_json_error, print_scope, print_text_findings,
-};
+use crate::output::{build_summary, build_text_report, print_json, print_json_error, print_scope};
 use crate::style::{ColorMode, Painter};
-use clap::ValueEnum;
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// Format of check output.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
-pub enum Format {
+enum Format {
     /// Lines for people and terminals.
     #[default]
     Text,
@@ -27,33 +25,59 @@ pub enum Format {
     Json,
 }
 
-/// Parameters of one `pudu check` run.
-#[derive(Debug, Clone)]
-pub struct CheckRequest {
-    /// Directory to check.
-    pub path: PathBuf,
-    /// Explicit configuration file, or the default lookup when absent.
-    pub config: Option<PathBuf>,
+/// Arguments of `pudu check`, also accepted without the subcommand.
+#[derive(Debug, Clone, Args)]
+struct CheckArgs {
+    /// Directory to check; defaults to the current directory.
+    #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
+    path: PathBuf,
+    /// Configuration file; defaults to PATH/pudu.toml when present.
+    #[arg(long)]
+    config: Option<PathBuf>,
     /// Output format.
-    pub format: Format,
-    /// Whether to run the embedding checks.
-    pub embed: bool,
-    /// Whether warnings fail the check.
-    pub deny_warnings: bool,
+    #[arg(long, value_enum, default_value_t = Format::default())]
+    format: Format,
+    /// Skip the embedding checks.
+    #[arg(long)]
+    no_embed: bool,
+    /// Treat warnings as failures.
+    #[arg(long)]
+    deny_warnings: bool,
 }
 
-/// A parsed CLI action ready to run.
-#[derive(Debug, Clone)]
-pub enum CliAction {
+/// Command-line arguments of pudu.
+#[derive(Debug, Parser)]
+#[command(name = PACKAGE_NAME, version, about = CLI_ABOUT)]
+#[command(args_conflicts_with_subcommands = true)]
+pub struct Cli {
+    /// Check a directory; same as `pudu check`.
+    #[command(flatten)]
+    check: CheckArgs,
+    /// Subcommand to run.
+    #[command(subcommand)]
+    command: Option<Command>,
+    /// When to color human-readable output.
+    #[arg(long, global = true, value_enum, default_value_t = ColorMode::default())]
+    color: ColorMode,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
     /// Check a directory for duplicate and restated rules.
-    Check(CheckRequest),
+    Check(CheckArgs),
     /// Print the units, their owned skills and the orphan skills.
-    Scope(PathBuf),
+    Scope {
+        /// Directory to inspect; defaults to the current directory.
+        #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
+        path: PathBuf,
+    },
     /// Write the default pudu.toml.
     Init {
         /// Directory to write pudu.toml into.
+        #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
         path: PathBuf,
-        /// Whether to replace an existing pudu.toml.
+        /// Replace an existing pudu.toml.
+        #[arg(long)]
         force: bool,
     },
     /// Accept a semantic finding in pudu.toml.
@@ -61,29 +85,27 @@ pub enum CliAction {
         /// Finding id printed by check.
         id: String,
         /// Why the pair is accepted.
+        #[arg(long)]
         reason: String,
         /// Directory whose pudu.toml is edited.
+        #[arg(long, default_value = ROOT_DISPLAY)]
         path: PathBuf,
     },
 }
 
-fn run_check(
-    request: &CheckRequest,
-    output: &Painter,
-    errors: &Painter,
-) -> Result<u8, crate::Error> {
-    let root = &request.path;
-    let config = config::load(root, request.config.as_deref())?;
-    let analysis = match request.embed {
-        true => {
+fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8, crate::Error> {
+    let root = &args.path;
+    let config = config::load(root, args.config.as_deref())?;
+    let analysis = match args.no_embed {
+        true => analyze(root, &config, None)?,
+        false => {
             let mut embedder = CachedEmbedder::new();
             analyze(root, &config, Some(&mut embedder))?
         }
-        false => analyze(root, &config, None)?,
     };
     let summary = build_summary(&analysis);
-    match request.format {
-        Format::Text => print_text_findings(&analysis.findings, &summary, output),
+    match args.format {
+        Format::Text => print!("{}", build_text_report(&analysis, output)),
         Format::Json => {
             if let Err(error) = print_json(&analysis, &summary) {
                 print_json_error(&error, errors);
@@ -91,7 +113,7 @@ fn run_check(
             }
         }
     }
-    let failed = summary.errors > 0 || (request.deny_warnings && summary.warnings > 0);
+    let failed = summary.errors > 0 || (args.deny_warnings && summary.warnings > 0);
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
 }
 
@@ -131,15 +153,16 @@ fn run_allow(path: &Path, id: &str, reason: &str, painter: &Painter) -> Result<u
     Ok(EXIT_OK)
 }
 
-/// Runs one parsed CLI action and returns the process exit code.
-pub fn run_action(action: CliAction, color: ColorMode) -> ExitCode {
-    let output = Painter::for_stdout(color);
-    let errors = Painter::for_stderr(color);
-    let result = match action {
-        CliAction::Check(request) => run_check(&request, &output, &errors),
-        CliAction::Scope(path) => run_scope(&path, &output),
-        CliAction::Init { path, force } => run_init(&path, force, &output),
-        CliAction::Allow { id, reason, path } => run_allow(&path, &id, &reason, &output),
+/// Runs the parsed command-line interface and returns the process exit code.
+pub fn run(cli: Cli) -> ExitCode {
+    let output = Painter::for_stdout(cli.color);
+    let errors = Painter::for_stderr(cli.color);
+    let result = match cli.command {
+        Some(Command::Check(args)) => run_check(&args, &output, &errors),
+        Some(Command::Scope { path }) => run_scope(&path, &output),
+        Some(Command::Init { path, force }) => run_init(&path, force, &output),
+        Some(Command::Allow { id, reason, path }) => run_allow(&path, &id, &reason, &output),
+        None => run_check(&cli.check, &output, &errors),
     };
     match result {
         Ok(code) => ExitCode::from(code),

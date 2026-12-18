@@ -55,10 +55,10 @@ impl CachedEmbedder {
     }
 
     fn get_cache(&mut self) -> Result<&mut EmbeddingCache, Error> {
-        if self.cache.is_none() {
-            self.cache = Some(EmbeddingCache::open()?);
+        match self.cache {
+            Some(ref mut cache) => Ok(cache),
+            None => Ok(self.cache.insert(EmbeddingCache::open()?)),
         }
-        Ok(self.cache.as_mut().expect("cache is opened"))
     }
 }
 

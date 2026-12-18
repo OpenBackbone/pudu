@@ -6,20 +6,20 @@ use crate::common::constant::{
     OUTPUT_ID_WARNING_DUPLICATE_NONE, OUTPUT_ID_WARNING_NAMES_NONE, OUTPUT_ID_WARNING_SKILL_A2,
     OUTPUT_ID_WARNING_SKILL_A5, OUTPUT_ID_WARNING_SKILL_B, OUTPUT_LEFT_EXCERPT, OUTPUT_PATH_A,
     OUTPUT_PATH_B, OUTPUT_PATH_C, OUTPUT_PATH_D, OUTPUT_PATH_RIGHT, OUTPUT_PATH_Z,
-    OUTPUT_RIGHT_EXCERPT, OUTPUT_SECOND_ID,
+    OUTPUT_RIGHT_EXCERPT, OUTPUT_SCORE_FIRST, OUTPUT_SCORE_HIGH, OUTPUT_SCORE_LOW,
+    OUTPUT_SCORE_MIDDLE, OUTPUT_SCORE_SECOND, OUTPUT_SECOND_ID,
 };
+use pudu::check::Analysis;
 use pudu::constant::{
-    COLUMN_GAP, FINDING_ID_LABEL, GROUP_INDENT, GROUP_SCORE_PREFIX, GROUP_SCORE_SUFFIX,
-    LOCATION_SEPARATOR, RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL,
-    RULE_REPEATED_IN_SKILLS, SCORE_DECIMALS,
+    COLUMN_GAP, FINDING_ID_LABEL, GROUP_INDENT, GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX,
+    GROUP_SCORE_PREFIX, GROUP_SCORE_SUFFIX, LOCATION_SEPARATOR, PAIR_ARROW,
+    RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_REPEATED_IN_SKILLS,
+    SCORE_DECIMALS, SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL,
 };
-use pudu::output::{
-    FindingGroup, build_finding_group_lines, build_finding_groups, get_group_score,
-};
+use pudu::discovery::Scope;
+use pudu::output::build_text_report;
 use pudu::report::{Finding, Location, Severity};
 use pudu::style::Painter;
-
-type GroupSummary<'a> = (Severity, Option<f32>, &'static str, &'a str, usize, usize);
 
 fn build_location(path: &str, line: usize) -> Location {
     Location {
@@ -48,20 +48,14 @@ fn build_finding(
     }
 }
 
-fn summarize_groups<'a>(groups: &'a [FindingGroup<'a>]) -> Vec<GroupSummary<'a>> {
-    groups
-        .iter()
-        .map(|group| {
-            (
-                group.severity,
-                get_group_score(group),
-                group.rule,
-                group.left_path,
-                group.left_line,
-                group.findings.len(),
-            )
-        })
-        .collect()
+fn build_analysis(findings: Vec<Finding>) -> Analysis {
+    Analysis {
+        findings,
+        scope: Scope::default(),
+        files: 0,
+        blocks: 0,
+        embedded_blocks: 0,
+    }
 }
 
 #[test]
@@ -70,7 +64,7 @@ fn grouped_scored_match_renders_score_column_before_right_location() {
         build_finding(
             Severity::Warning,
             RULE_AGENTS_RESTATES_SKILL,
-            Some(0.85),
+            Some(OUTPUT_SCORE_FIRST),
             build_location(OUTPUT_PATH_A, 3),
             build_location(OUTPUT_PATH_B, 7),
             OUTPUT_FIRST_ID,
@@ -78,17 +72,20 @@ fn grouped_scored_match_renders_score_column_before_right_location() {
         build_finding(
             Severity::Warning,
             RULE_AGENTS_RESTATES_SKILL,
-            Some(0.80),
+            Some(OUTPUT_SCORE_SECOND),
             build_location(OUTPUT_PATH_A, 3),
             build_location(OUTPUT_PATH_C, 9),
             OUTPUT_SECOND_ID,
         ),
     ];
-    let groups = build_finding_groups(&findings);
-    assert_eq!(groups.len(), 1);
-    let lines = build_finding_group_lines(&groups[0], &Painter::new(false));
-    let score_value = 0.85_f32;
-    let score_text = format!("{score_value:.SCORE_DECIMALS$}");
+    let analysis = build_analysis(findings);
+    let report = build_text_report(&analysis, &Painter::new(false));
+    let lines: Vec<&str> = report.lines().collect();
+    let header = format!(
+        "{SEVERITY_WARNING_LABEL}{COLUMN_GAP}{RULE_AGENTS_RESTATES_SKILL}{COLUMN_GAP}{OUTPUT_PATH_A}{LOCATION_SEPARATOR}3{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}"
+    );
+    assert_eq!(lines[0], header);
+    let score_text = format!("{OUTPUT_SCORE_FIRST:.SCORE_DECIMALS$}");
     let right = format!("{OUTPUT_PATH_B}{LOCATION_SEPARATOR}7");
     let expected = format!(
         "{GROUP_INDENT}{GROUP_SCORE_PREFIX}{score_text}{GROUP_SCORE_SUFFIX}{COLUMN_GAP}{right}{COLUMN_GAP}{FINDING_ID_LABEL}{OUTPUT_FIRST_ID}"
@@ -102,7 +99,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_NAMES_OWN_SKILL,
-            Some(0.70),
+            Some(OUTPUT_SCORE_LOW),
             build_location(OUTPUT_PATH_D, 1),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_HIGH_GROUP_LOW,
@@ -110,7 +107,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_AGENTS_RESTATES_SKILL,
-            Some(0.80),
+            Some(OUTPUT_SCORE_SECOND),
             build_location(OUTPUT_PATH_B, 1),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_WARNING_AGENTS_B,
@@ -126,7 +123,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_NAMES_OWN_SKILL,
-            Some(0.95),
+            Some(OUTPUT_SCORE_HIGH),
             build_location(OUTPUT_PATH_D, 1),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_HIGH_GROUP_HIGH,
@@ -134,7 +131,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_REPEATED_IN_SKILLS,
-            Some(0.90),
+            Some(OUTPUT_SCORE_MIDDLE),
             build_location(OUTPUT_PATH_B, 1),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_WARNING_SKILL_B,
@@ -142,7 +139,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_REPEATED_IN_SKILLS,
-            Some(0.90),
+            Some(OUTPUT_SCORE_MIDDLE),
             build_location(OUTPUT_PATH_A, 5),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_WARNING_SKILL_A5,
@@ -150,7 +147,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_AGENTS_RESTATES_SKILL,
-            Some(0.90),
+            Some(OUTPUT_SCORE_MIDDLE),
             build_location(OUTPUT_PATH_C, 2),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_WARNING_AGENTS_C,
@@ -158,7 +155,7 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
         build_finding(
             Severity::Warning,
             RULE_REPEATED_IN_SKILLS,
-            Some(0.90),
+            Some(OUTPUT_SCORE_MIDDLE),
             build_location(OUTPUT_PATH_A, 2),
             build_location(OUTPUT_PATH_RIGHT, 1),
             OUTPUT_ID_WARNING_SKILL_A2,
@@ -180,67 +177,28 @@ fn groups_sort_by_severity_highest_score_rule_path_and_line() {
             OUTPUT_ID_WARNING_NAMES_NONE,
         ),
     ];
-    let groups = build_finding_groups(&findings);
-    let actual = summarize_groups(&groups);
-    let expected = vec![
-        (Severity::Error, None, RULE_DUPLICATE, OUTPUT_PATH_Z, 1, 1),
-        (
-            Severity::Warning,
-            Some(0.95),
-            RULE_NAMES_OWN_SKILL,
-            OUTPUT_PATH_D,
-            1,
-            2,
-        ),
-        (
-            Severity::Warning,
-            Some(0.90),
-            RULE_AGENTS_RESTATES_SKILL,
-            OUTPUT_PATH_C,
-            2,
-            1,
-        ),
-        (
-            Severity::Warning,
-            Some(0.90),
-            RULE_REPEATED_IN_SKILLS,
-            OUTPUT_PATH_A,
-            2,
-            1,
-        ),
-        (
-            Severity::Warning,
-            Some(0.90),
-            RULE_REPEATED_IN_SKILLS,
-            OUTPUT_PATH_A,
-            5,
-            1,
-        ),
-        (
-            Severity::Warning,
-            Some(0.90),
-            RULE_REPEATED_IN_SKILLS,
-            OUTPUT_PATH_B,
-            1,
-            1,
-        ),
-        (
-            Severity::Warning,
-            Some(0.80),
-            RULE_AGENTS_RESTATES_SKILL,
-            OUTPUT_PATH_B,
-            1,
-            1,
-        ),
-        (Severity::Warning, None, RULE_DUPLICATE, OUTPUT_PATH_A, 1, 1),
-        (
-            Severity::Warning,
-            None,
-            RULE_NAMES_OWN_SKILL,
-            OUTPUT_PATH_A,
-            1,
-            1,
-        ),
+    let analysis = build_analysis(findings);
+    let report = build_text_report(&analysis, &Painter::new(false));
+    let first_line = report.lines().next().expect("first report line");
+    let expected_first_line = format!(
+        "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_DUPLICATE}{COLUMN_GAP}{OUTPUT_PATH_Z}{LOCATION_SEPARATOR}1{PAIR_ARROW}{OUTPUT_PATH_RIGHT}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{OUTPUT_ID_ERROR_DUPLICATE_NONE}"
+    );
+    assert_eq!(first_line, expected_first_line);
+    let ids: Vec<&str> = report
+        .lines()
+        .filter_map(|line| line.split_once(FINDING_ID_LABEL).map(|(_, id)| id))
+        .collect();
+    let expected_ids = vec![
+        OUTPUT_ID_ERROR_DUPLICATE_NONE,
+        OUTPUT_ID_HIGH_GROUP_LOW,
+        OUTPUT_ID_HIGH_GROUP_HIGH,
+        OUTPUT_ID_WARNING_AGENTS_C,
+        OUTPUT_ID_WARNING_SKILL_A2,
+        OUTPUT_ID_WARNING_SKILL_A5,
+        OUTPUT_ID_WARNING_SKILL_B,
+        OUTPUT_ID_WARNING_AGENTS_B,
+        OUTPUT_ID_WARNING_DUPLICATE_NONE,
+        OUTPUT_ID_WARNING_NAMES_NONE,
     ];
-    assert_eq!(actual, expected);
+    assert_eq!(ids, expected_ids);
 }

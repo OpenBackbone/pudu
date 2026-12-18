@@ -6,7 +6,7 @@
   lives in the library modules.
 - Constants: `src/constant.rs` (public module). Test-only values:
   `tests/it/common/constant.rs`.
-- Tests: one binary, `tests/it/main.rs`, with one file per module under `tests/it/`.
+- Tests: one binary, `tests/it/main.rs`, with one file per area under `tests/it/`.
   `src/` holds no `#[cfg(test)]`; CI's `layout` job enforces it.
 - Embedding is behind the `Embed` trait; tests pass a fake from `tests/it/common/`
   and never download the model.
