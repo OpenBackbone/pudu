@@ -1,8 +1,6 @@
 //! End-to-end checks of the CLI against the fixture tree.
 
-mod common;
-
-use common::constant::{
+use crate::common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, DUPLICATE_BLOCK,
     FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, MARKDOWN_BLOCK_SEPARATOR, NEAR_DUPLICATE_BLOCK,
     NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH, REPEATED_SENTENCE,
@@ -37,7 +35,7 @@ fn write_file(root: &Path, relative: &str, contents: &str) {
 fn fixture_tree() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("temp dir");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
-    common::copy_tree(&fixture, directory.path());
+    crate::common::copy_tree(&fixture, directory.path());
     directory
 }
 

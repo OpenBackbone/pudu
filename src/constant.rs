@@ -202,6 +202,15 @@ pub const BLOCKS_LABEL: &str = "blocks";
 /// Label for embedded blocks in the text summary.
 pub const EMBEDDED_LABEL: &str = "embedded";
 
+/// Separator between entries on the summary line.
+pub const SUMMARY_LIST_SEPARATOR: &str = ", ";
+
+/// Prefix of the parenthesised details on the summary line.
+pub const SUMMARY_DETAIL_PREFIX: &str = " (";
+
+/// Suffix of the parenthesised details on the summary line.
+pub const SUMMARY_DETAIL_SUFFIX: &str = ")";
+
 /// Prefix of every CLI error message on stderr.
 pub const ERROR_PREFIX: &str = "pudu: ";
 

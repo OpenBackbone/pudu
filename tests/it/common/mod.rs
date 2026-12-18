@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod constant;
+pub mod embedding;
 
 use std::fs;
 use std::path::Path;
