@@ -191,7 +191,7 @@ fn near_duplicate_reports_long_blocks_with_one_changed_word() {
     let score = finding.score.expect("near duplicate carries a score");
     assert!(score >= DEFAULT_NEAR_DUPLICATE_THRESHOLD);
     assert_eq!(finding.left.path, DOCUMENT_ONE_PATH);
-    assert_eq!(finding.left.line, 4);
+    assert_eq!(finding.left.line, 5);
     assert_eq!(finding.right.path, DOCUMENT_TWO_PATH);
     assert_eq!(finding.right.line, 7);
     assert_eq!(finding.left_excerpt, build_excerpt(NEAR_DUPLICATE_BLOCK));

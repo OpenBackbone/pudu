@@ -33,6 +33,7 @@ struct JsonReport<'a> {
     summary: &'a Summary,
 }
 
+/// Findings that share severity, rule and first location, printed under one header.
 struct FindingGroup<'a> {
     severity: Severity,
     rule: &'static str,
