@@ -3,6 +3,7 @@
 use crate::Error;
 use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
+    DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
 };
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,11 @@ pub struct Thresholds {
     pub skill_skill: f32,
     /// Minimum cosine similarity between a unit's AGENTS.md and its own skills.
     pub agents_skill: f32,
+    /// Minimum shingle Jaccard similarity between two blocks for `near-duplicate`.
+    pub near_duplicate: f32,
+    /// Minimum cosine similarity between two paragraphs of one document for
+    /// `repeated-in-file`.
+    pub repeated_in_file: f32,
 }
 
 impl Default for Thresholds {
@@ -55,6 +61,8 @@ impl Default for Thresholds {
         Self {
             skill_skill: DEFAULT_SKILL_SKILL_THRESHOLD,
             agents_skill: DEFAULT_AGENTS_SKILL_THRESHOLD,
+            near_duplicate: DEFAULT_NEAR_DUPLICATE_THRESHOLD,
+            repeated_in_file: DEFAULT_REPEATED_IN_FILE_THRESHOLD,
         }
     }
 }

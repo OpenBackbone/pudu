@@ -417,6 +417,7 @@ mod tests {
             text: text.to_string(),
             normalized: normalize_text(text),
             word_count: 1,
+            headings: Vec::new(),
         }
     }
 

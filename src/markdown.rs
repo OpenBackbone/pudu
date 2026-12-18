@@ -29,6 +29,9 @@ pub struct Block {
     pub normalized: String,
     /// Number of whitespace-separated words in the normalised text.
     pub word_count: usize,
+    /// Heading titles from the document root to the block's enclosing section;
+    /// empty when the block is before any heading.
+    pub headings: Vec<String>,
 }
 
 /// Frontmatter fields of a `SKILL.md` that pudu reads.
@@ -175,7 +178,13 @@ pub fn parse_blocks(source: &str) -> Vec<Block> {
             text: collapse_whitespace(&text),
             word_count: normalized.split_whitespace().count(),
             normalized,
+            headings: Vec::new(),
         });
     }
     blocks
+}
+
+/// Splits block text into sentences at terminal punctuation.
+pub fn split_sentences(_text: &str) -> Vec<String> {
+    todo!()
 }
