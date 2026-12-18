@@ -1,8 +1,6 @@
 //! Tests for configuration defaults and parsing.
 
-mod common;
-
-use common::constant::{PARTIAL_CONFIG_TOML, UNKNOWN_FIELD_CONFIG_TOML};
+use crate::common::constant::{PARTIAL_CONFIG_TOML, UNKNOWN_FIELD_CONFIG_TOML};
 use pudu::config::{Config, Thresholds, build_toml};
 use pudu::constant::{
     DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_NEAR_DUPLICATE_THRESHOLD,

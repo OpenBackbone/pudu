@@ -2,11 +2,13 @@
 
 pub mod cache;
 pub mod check;
+pub mod cli;
 pub mod config;
 pub mod constant;
 pub mod discovery;
 pub mod embedding;
 pub mod markdown;
+pub mod output;
 pub mod report;
 pub mod shingle;
 pub mod style;

@@ -9,7 +9,7 @@ use crate::constant::{
     SPACE,
 };
 use crate::discovery::{Scope, Unit, discover};
-use crate::embedding::{compute_cosine_similarity, embed_unique};
+use crate::embedding::{Embed, compute_cosine_similarity};
 use crate::markdown::{
     Block, BlockKind, SkillFrontmatter, build_excerpt, normalize_text, parse_blocks,
     parse_frontmatter, split_sentences,
@@ -382,6 +382,7 @@ fn find_semantic_findings(
     scope: &Scope,
     documents: &BTreeMap<String, Document>,
     config: &Config,
+    embedder: &mut dyn Embed,
 ) -> Result<(Vec<Finding>, Vec<Finding>, usize), Error> {
     let blocks = collect_semantic_blocks(documents);
     let mut texts: Vec<String> = Vec::new();
@@ -392,7 +393,12 @@ fn find_semantic_findings(
         }
         texts.push(text);
     }
-    let vectors = embed_unique(&texts)?;
+    let embeddings = embedder.embed(&texts)?;
+    let vectors: BTreeMap<&str, &[f32]> = texts
+        .iter()
+        .zip(embeddings.iter())
+        .map(|(text, vector)| (text.as_str(), vector.as_slice()))
+        .collect();
     let embedded_blocks = texts.len();
 
     let allow_ids: BTreeSet<&str> = config.allow.iter().map(|entry| entry.id.as_str()).collect();
@@ -528,8 +534,13 @@ fn sort_findings(findings: &mut [Finding]) {
     });
 }
 
-/// Runs every check against the workspace rooted at `root`.
-pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Error> {
+/// Runs every check against the workspace rooted at `root`; `embedder` adds the
+/// semantic checks when provided.
+pub fn analyze(
+    root: &Path,
+    config: &Config,
+    embedder: Option<&mut dyn Embed>,
+) -> Result<Analysis, Error> {
     let scope = discover(root, config)?;
     let mut documents: BTreeMap<String, Document> = BTreeMap::new();
     for unit in &scope.units {
@@ -560,15 +571,15 @@ pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Er
         .values()
         .map(|document| document.blocks.len())
         .sum();
-    let embedded_blocks = match embed {
-        true => {
+    let embedded_blocks = match embedder {
+        Some(embedder) => {
             let (mut warnings, stale_findings, embedded_blocks) =
-                find_semantic_findings(&scope, &documents, config)?;
+                find_semantic_findings(&scope, &documents, config, embedder)?;
             findings.extend(stale_findings);
             findings.append(&mut warnings);
             embedded_blocks
         }
-        false => 0,
+        None => 0,
     };
     sort_findings(&mut findings);
     Ok(Analysis {
@@ -578,370 +589,4 @@ pub fn analyze(root: &Path, config: &Config, embed: bool) -> Result<Analysis, Er
         blocks,
         embedded_blocks,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn build_block(text: &str) -> Block {
-        Block {
-            line: 1,
-            kind: BlockKind::Paragraph,
-            text: text.to_string(),
-            normalized: normalize_text(text),
-            word_count: 1,
-            headings: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn hyphenated_skill_id_matches_as_phrase() {
-        assert!(mentions_skill(
-            &build_block("Run the gitea-git steps."),
-            "gitea-git"
-        ));
-        assert!(!mentions_skill(
-            &build_block("Run the other steps."),
-            "gitea-git"
-        ));
-    }
-
-    #[test]
-    fn single_word_skill_id_needs_the_word_skill() {
-        assert!(!mentions_skill(
-            &build_block("Consume Otti as a release."),
-            "otti"
-        ));
-        assert!(mentions_skill(
-            &build_block("Use the skill otti first."),
-            "otti"
-        ));
-        assert!(mentions_skill(
-            &build_block("The otti skill explains it."),
-            "otti"
-        ));
-    }
-
-    const LONG_TEXT: &str = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
-    const LONG_TEXT_ONE_CHANGED: &str = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen changed";
-    const SHARED_SENTENCE: &str = "Shared sentence here has many words.";
-
-    fn build_block_at_line(line: usize, text: &str) -> Block {
-        Block {
-            line,
-            ..build_block(text)
-        }
-    }
-
-    fn build_block_with_headings(text: &str, headings: &[&str]) -> Block {
-        Block {
-            headings: headings
-                .iter()
-                .map(|heading| (*heading).to_string())
-                .collect(),
-            ..build_block(text)
-        }
-    }
-
-    fn build_block_of_kind(kind: BlockKind, text: &str) -> Block {
-        Block {
-            kind,
-            ..build_block(text)
-        }
-    }
-
-    fn build_document(path: &str, blocks: Vec<Block>) -> Document {
-        Document {
-            path: path.to_string(),
-            blocks,
-            frontmatter: None,
-        }
-    }
-
-    fn build_documents(documents: Vec<Document>) -> BTreeMap<String, Document> {
-        documents
-            .into_iter()
-            .map(|document| (document.path.clone(), document))
-            .collect()
-    }
-
-    #[test]
-    fn sibling_headings_share_parent_and_differ_at_leaf() {
-        assert!(headings_are_siblings(
-            &build_block_with_headings("Text one.", &["guide", "first"]),
-            &build_block_with_headings("Text two.", &["guide", "second"])
-        ));
-        assert!(!headings_are_siblings(
-            &build_block_with_headings("Text one.", &["guide", "first"]),
-            &build_block_with_headings("Text two.", &["guide", "first"])
-        ));
-        assert!(!headings_are_siblings(
-            &build_block_with_headings("Text one.", &["guide"]),
-            &build_block_with_headings("Text two.", &["guide", "first"])
-        ));
-        assert!(!headings_are_siblings(
-            &build_block_with_headings("Text one.", &[]),
-            &build_block_with_headings("Text two.", &[])
-        ));
-        assert!(!headings_are_siblings(
-            &build_block_with_headings("Text one.", &[]),
-            &build_block_with_headings("Text two.", &["guide"])
-        ));
-    }
-
-    #[test]
-    fn repeated_sentence_reports_once_per_unordered_pair() {
-        let documents = build_documents(vec![build_document(
-            "one/AGENTS.md",
-            vec![
-                build_block_at_line(
-                    3,
-                    "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.",
-                ),
-                build_block_at_line(
-                    9,
-                    "Shared sentence here has many words. Another sentence entirely different now.",
-                ),
-            ],
-        )]);
-        let findings = find_repeated_sentences(&documents, &Config::default());
-        assert_eq!(findings.len(), 1);
-        let finding = &findings[0];
-        assert_eq!(finding.rule, RULE_REPEATED_SENTENCE);
-        assert_eq!(finding.severity, Severity::Warning);
-        assert_eq!(finding.score, None);
-        assert_eq!(finding.left.path, "one/AGENTS.md");
-        assert_eq!(finding.left.line, 3);
-        assert_eq!(finding.right.line, 9);
-        assert_eq!(finding.left_excerpt, SHARED_SENTENCE);
-        assert_eq!(
-            finding.right_excerpt,
-            "Shared sentence here has many words. Another sentence entirely different now."
-        );
-        assert_eq!(
-            finding.id,
-            build_pair_id(
-                "shared sentence here has many words",
-                &normalize_text(
-                    "Shared sentence here has many words. Another sentence entirely different now."
-                )
-            )
-        );
-    }
-
-    #[test]
-    fn repeated_sentence_ignores_sentences_below_min_words() {
-        let documents = build_documents(vec![
-            build_document("one/AGENTS.md", vec![build_block("Short one.")]),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block(
-                    "Another block with short one. Many other words here to make it long.",
-                )],
-            ),
-        ]);
-        assert!(find_repeated_sentences(&documents, &Config::default()).is_empty());
-    }
-
-    #[test]
-    fn repeated_sentence_reports_sentence_starting_with_inline_code() {
-        let inline_sentence = "`cargo fmt` must pass before every commit.";
-        let documents = build_documents(vec![build_document(
-            "one/AGENTS.md",
-            vec![
-                build_block(&format!(
-                    "Alpha beta gamma delta epsilon zeta. {inline_sentence}"
-                )),
-                build_block(&format!(
-                    "Zeta sentence here starts first. {inline_sentence}"
-                )),
-            ],
-        )]);
-        let findings = find_repeated_sentences(&documents, &Config::default());
-        assert_eq!(findings.len(), 1);
-        let finding = &findings[0];
-        assert_eq!(finding.rule, RULE_REPEATED_SENTENCE);
-        assert_eq!(finding.left_excerpt, inline_sentence);
-        assert_eq!(
-            finding.id,
-            build_pair_id(
-                &normalize_text(inline_sentence),
-                &normalize_text(&format!(
-                    "Zeta sentence here starts first. {inline_sentence}"
-                ))
-            )
-        );
-    }
-
-    #[test]
-    fn repeated_sentence_skips_equal_blocks_and_sibling_sections() {
-        let equal_documents = build_documents(vec![
-            build_document(
-                "one/AGENTS.md",
-                vec![build_block(
-                    "Shared sentence here has many words. Another sentence entirely different now.",
-                )],
-            ),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block(
-                    "Shared sentence here has many words. Another sentence entirely different now.",
-                )],
-            ),
-        ]);
-        assert!(find_repeated_sentences(&equal_documents, &Config::default()).is_empty());
-
-        let sibling_documents = build_documents(vec![build_document(
-            "one/AGENTS.md",
-            vec![
-                build_block_with_headings(
-                    "Alpha beta gamma delta epsilon zeta. Shared sentence here has many words.",
-                    &["guide", "first"],
-                ),
-                build_block_with_headings(
-                    "Shared sentence here has many words. Another sentence entirely different now.",
-                    &["guide", "second"],
-                ),
-            ],
-        )]);
-        assert!(find_repeated_sentences(&sibling_documents, &Config::default()).is_empty());
-    }
-
-    #[test]
-    fn repeated_sentence_matches_across_documents_and_marks_carrier() {
-        let documents = build_documents(vec![
-            build_document(
-                "one/AGENTS.md",
-                vec![build_block_with_headings(
-                    "Prefix words shared sentence here has many words.",
-                    &["guide", "first"],
-                )],
-            ),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block_with_headings(
-                    "Shared sentence here has many words. Another sentence entirely different now.",
-                    &["guide", "second"],
-                )],
-            ),
-        ]);
-        let findings = find_repeated_sentences(&documents, &Config::default());
-        assert_eq!(findings.len(), 1);
-        let finding = &findings[0];
-        assert_eq!(finding.left.path, "two/AGENTS.md");
-        assert_eq!(finding.right.path, "one/AGENTS.md");
-        assert_eq!(finding.left_excerpt, SHARED_SENTENCE);
-        assert_eq!(
-            finding.id,
-            build_pair_id(
-                "shared sentence here has many words",
-                &normalize_text("Prefix words shared sentence here has many words.")
-            )
-        );
-    }
-
-    #[test]
-    fn near_duplicate_reports_long_blocks_with_one_changed_word() {
-        let documents = build_documents(vec![
-            build_document("one/AGENTS.md", vec![build_block_at_line(4, LONG_TEXT)]),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block_at_line(7, LONG_TEXT_ONE_CHANGED)],
-            ),
-        ]);
-        let findings = find_near_duplicates(&documents, &Config::default());
-        assert_eq!(findings.len(), 1);
-        let finding = &findings[0];
-        assert_eq!(finding.rule, RULE_NEAR_DUPLICATE);
-        assert_eq!(finding.severity, Severity::Warning);
-        let score = finding.score.expect("near duplicate carries a score");
-        assert!(score >= Config::default().thresholds.near_duplicate);
-        assert_eq!(finding.left.path, "one/AGENTS.md");
-        assert_eq!(finding.left.line, 4);
-        assert_eq!(finding.right.path, "two/AGENTS.md");
-        assert_eq!(finding.right.line, 7);
-        assert_eq!(finding.left_excerpt, build_excerpt(LONG_TEXT));
-        assert_eq!(
-            finding.id,
-            build_pair_id(
-                &normalize_text(LONG_TEXT),
-                &normalize_text(LONG_TEXT_ONE_CHANGED)
-            )
-        );
-    }
-
-    #[test]
-    fn near_duplicate_skips_short_equal_and_sibling_pairs() {
-        let short_documents = build_documents(vec![
-            build_document(
-                "one/AGENTS.md",
-                vec![build_block("one two three four five six seven")],
-            ),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block("one two three four five six changed")],
-            ),
-        ]);
-        assert!(find_near_duplicates(&short_documents, &Config::default()).is_empty());
-
-        let equal_documents = build_documents(vec![
-            build_document("one/AGENTS.md", vec![build_block(LONG_TEXT)]),
-            build_document("two/AGENTS.md", vec![build_block(LONG_TEXT)]),
-        ]);
-        assert!(find_near_duplicates(&equal_documents, &Config::default()).is_empty());
-
-        let sibling_documents = build_documents(vec![build_document(
-            "one/AGENTS.md",
-            vec![
-                build_block_with_headings(LONG_TEXT, &["guide", "first"]),
-                build_block_with_headings(LONG_TEXT_ONE_CHANGED, &["guide", "second"]),
-            ],
-        )]);
-        assert!(find_near_duplicates(&sibling_documents, &Config::default()).is_empty());
-    }
-
-    #[test]
-    fn near_duplicate_matches_across_documents_under_sibling_headings() {
-        let documents = build_documents(vec![
-            build_document(
-                "one/AGENTS.md",
-                vec![build_block_with_headings(LONG_TEXT, &["guide", "first"])],
-            ),
-            build_document(
-                "two/AGENTS.md",
-                vec![build_block_with_headings(
-                    LONG_TEXT_ONE_CHANGED,
-                    &["guide", "second"],
-                )],
-            ),
-        ]);
-        assert_eq!(
-            find_near_duplicates(&documents, &Config::default()).len(),
-            1
-        );
-    }
-
-    #[test]
-    fn paragraph_collection_excludes_code_and_table_rows() {
-        let document = build_document(
-            "one/AGENTS.md",
-            vec![
-                build_block("Paragraph words here."),
-                build_block_of_kind(BlockKind::TableRow, "Table row words here."),
-                build_block_of_kind(BlockKind::Code, "Code block words here."),
-            ],
-        );
-        let paragraphs = collect_document_paragraph_blocks(&document);
-        assert_eq!(paragraphs.len(), 1);
-        assert_eq!(paragraphs[0].block.kind, BlockKind::Paragraph);
-
-        let semantic_blocks = collect_document_semantic_blocks(&document);
-        assert_eq!(semantic_blocks.len(), 2);
-        assert!(
-            semantic_blocks
-                .iter()
-                .all(|block_reference| block_reference.block.kind != BlockKind::Code)
-        );
-    }
 }

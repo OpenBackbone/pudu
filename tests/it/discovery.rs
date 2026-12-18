@@ -1,8 +1,6 @@
 //! Tests for skill ownership discovery.
 
-mod common;
-
-use common::constant::FIXTURE_TREE_PATH;
+use crate::common::constant::FIXTURE_TREE_PATH;
 use pudu::config::Config;
 use pudu::constant::DEFAULT_SKILLS_GLOB;
 use pudu::discovery::{build_matcher, discover};

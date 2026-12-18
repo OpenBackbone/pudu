@@ -6,14 +6,20 @@ use fastembed::{AutoDevicePolicy, EmbeddingModel, TextEmbedding, TextInitOptions
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Produces embedding vectors for normalised block texts.
+pub trait Embed {
+    /// Returns one vector for each input text, in the same order.
+    fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error>;
+}
+
 /// Thin wrapper around fastembed's `bge-small-en-v1.5` model.
-pub struct Embedder {
+struct Embedder {
     model: TextEmbedding,
 }
 
 impl Embedder {
     /// Loads the model from the given cache directory, downloading it once if missing.
-    pub fn load(model_directory: &Path) -> Result<Self, Error> {
+    fn load(model_directory: &Path) -> Result<Self, Error> {
         let options = TextInitOptions::new(EmbeddingModel::BGESmallENV15)
             .with_cache_dir(model_directory.to_path_buf())
             .with_auto_device(AutoDevicePolicy::PreferCPU)
@@ -24,7 +30,7 @@ impl Embedder {
     }
 
     /// Embeds texts in batches and returns one vector per input text.
-    pub fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
+    fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
@@ -33,6 +39,56 @@ impl Embedder {
             .embed(texts, None)
             .map_err(|error| Error::Embedding(error.to_string()))?;
         Ok(embeddings)
+    }
+}
+
+/// Embeds texts with the local model and caches vectors on disk.
+#[derive(Debug, Default)]
+pub struct CachedEmbedder {
+    cache: Option<EmbeddingCache>,
+}
+
+impl CachedEmbedder {
+    /// Creates an embedder that opens the cache on first use.
+    pub fn new() -> Self {
+        Self { cache: None }
+    }
+
+    fn get_cache(&mut self) -> Result<&mut EmbeddingCache, Error> {
+        match self.cache {
+            Some(ref mut cache) => Ok(cache),
+            None => Ok(self.cache.insert(EmbeddingCache::open()?)),
+        }
+    }
+}
+
+impl Embed for CachedEmbedder {
+    fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
+        let cache = self.get_cache()?;
+        let mut vectors: BTreeMap<String, Vec<f32>> = BTreeMap::new();
+        let mut missing_texts: Vec<String> = Vec::new();
+        for text in texts {
+            if let Some(vector) = cache.get(text) {
+                vectors.insert(text.clone(), vector.to_vec());
+                continue;
+            }
+            if !missing_texts.iter().any(|seen| seen == text) {
+                missing_texts.push(text.clone());
+            }
+        }
+        if !missing_texts.is_empty() {
+            let mut embedder = Embedder::load(&cache.get_model_directory())?;
+            let embedded = embedder.embed(&missing_texts)?;
+            for (text, vector) in missing_texts.iter().zip(embedded) {
+                cache.insert(text, vector.clone());
+                vectors.insert(text.clone(), vector);
+            }
+            cache.save()?;
+        }
+        Ok(texts
+            .iter()
+            .map(|text| vectors.get(text).cloned().unwrap_or_default())
+            .collect())
     }
 }
 
@@ -54,49 +110,4 @@ pub fn compute_cosine_similarity(left: &[f32], right: &[f32]) -> f32 {
         return 0.0;
     }
     dot / denominator
-}
-
-/// Returns a vector for every unique text, using and extending the cache.
-pub fn embed_unique(texts: &[String]) -> Result<BTreeMap<String, Vec<f32>>, Error> {
-    let mut cache = EmbeddingCache::open()?;
-    let mut vectors: BTreeMap<String, Vec<f32>> = BTreeMap::new();
-    let mut missing_texts: Vec<String> = Vec::new();
-    for text in texts {
-        if let Some(vector) = cache.get(text) {
-            vectors.insert(text.clone(), vector.to_vec());
-            continue;
-        }
-        if !missing_texts.iter().any(|seen| seen == text) {
-            missing_texts.push(text.clone());
-        }
-    }
-    if missing_texts.is_empty() {
-        return Ok(vectors);
-    }
-    let mut embedder = Embedder::load(&cache.get_model_directory())?;
-    let embedded = embedder.embed(&missing_texts)?;
-    for (text, vector) in missing_texts.iter().zip(embedded) {
-        cache.insert(text, vector.clone());
-        vectors.insert(text.clone(), vector);
-    }
-    cache.save()?;
-    Ok(vectors)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cosine_is_one_for_identical_vectors() {
-        let vector = vec![1.0_f32, 2.0, 3.0];
-        let score = compute_cosine_similarity(&vector, &vector);
-        assert!((score - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn cosine_is_zero_for_orthogonal_or_empty_vectors() {
-        assert!(compute_cosine_similarity(&[1.0, 0.0], &[0.0, 1.0]).abs() < 1e-6);
-        assert_eq!(compute_cosine_similarity(&[], &[]), 0.0);
-    }
 }
