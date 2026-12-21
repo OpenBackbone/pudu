@@ -37,10 +37,10 @@ pub struct Finding {
     pub left: Location,
     /// Second location of the pair.
     pub right: Location,
-    /// Short excerpt from the first block.
-    pub left_excerpt: String,
-    /// Short excerpt from the second block.
-    pub right_excerpt: String,
+    /// Full text of the first block.
+    pub left_text: String,
+    /// Full text of the second block.
+    pub right_text: String,
 }
 
 /// Hashes two normalised blocks into an order-independent finding id.

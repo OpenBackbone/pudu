@@ -1,8 +1,7 @@
 //! Extracts comparable text blocks and frontmatter from markdown files.
 
 use crate::constant::{
-    BACKTICK, DOT, ELLIPSIS, EXCERPT_MAX_CHARS, FRONTMATTER_DELIMITER, NON_TERMINAL_ABBREVIATIONS,
-    SENTENCE_TERMINATORS, SPACE,
+    BACKTICK, DOT, FRONTMATTER_DELIMITER, NON_TERMINAL_ABBREVIATIONS, SENTENCE_TERMINATORS, SPACE,
 };
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, parse_document};
@@ -115,17 +114,6 @@ pub fn normalize_text(text: &str) -> String {
         }
     }
     normalized
-}
-
-/// Shortens text to the configured excerpt length.
-pub fn build_excerpt(text: &str) -> String {
-    let collapsed = collapse_whitespace(text);
-    if collapsed.chars().count() <= EXCERPT_MAX_CHARS {
-        return collapsed;
-    }
-    let mut short: String = collapsed.chars().take(EXCERPT_MAX_CHARS).collect();
-    short.push_str(ELLIPSIS);
-    short
 }
 
 fn append_text<'a>(node: &'a AstNode<'a>, out: &mut String) {

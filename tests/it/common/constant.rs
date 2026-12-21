@@ -152,6 +152,15 @@ pub const CHECK_NEAR_DUPLICATE_SIBLING_PATH: &str = "tests/data/check/near_dupli
 pub const CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH: &str =
     "tests/data/check/near_duplicate_cross_document_siblings";
 
+/// Fixture tree with identical long wrapped blocks with extra spaces.
+pub const CHECK_LONG_TEXT_PATH: &str = "tests/data/check/long_text";
+
+/// Collapsed full text of the long wrapped block in the long-text fixtures.
+pub const LONG_TEXT_BLOCK: &str = "Amber beacon cedar drift ember flint grove harbor ivory jasper kelp linen mahogany lemon lime melon nutmeg olive peach pear plum quince raspberry.";
+
+/// Fixture tree with a long wrapped query block.
+pub const QUERY_LONG_TEXT_PATH: &str = "tests/data/query/long_text";
+
 /// Fixture tree with paragraphs, a table row and a code block.
 pub const CHECK_PARAGRAPH_COLLECTION_PATH: &str = "tests/data/check/paragraph_collection";
 
@@ -171,11 +180,11 @@ pub const INLINE_CODE_SECOND_BLOCK: &str =
 /// Block in the first document carrying the shared sentence in the carrier fixture.
 pub const CARRIER_PREFIX_BLOCK: &str = "Prefix words shared sentence here has many words.";
 
-/// Left excerpt used when constructing findings in output tests.
-pub const OUTPUT_LEFT_EXCERPT: &str = "left excerpt";
+/// Left text used when constructing findings in output tests.
+pub const OUTPUT_LEFT_TEXT: &str = "left excerpt";
 
-/// Right excerpt used when constructing findings in output tests.
-pub const OUTPUT_RIGHT_EXCERPT: &str = "right excerpt";
+/// Right text used when constructing findings in output tests.
+pub const OUTPUT_RIGHT_TEXT: &str = "right excerpt";
 
 /// First output test path.
 pub const OUTPUT_PATH_A: &str = "a.md";

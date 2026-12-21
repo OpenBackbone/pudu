@@ -1,17 +1,18 @@
 //! Tests for the lexical and semantic embedding checks through fixtures.
 
 use crate::common::constant::{
-    CARRIER_PREFIX_BLOCK, CHECK_HYPHENATED_SKILL_ID, CHECK_NEAR_DUPLICATE_CHANGED_WORD_PATH,
-    CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH, CHECK_NEAR_DUPLICATE_EQUAL_PATH,
-    CHECK_NEAR_DUPLICATE_SHORT_PATH, CHECK_NEAR_DUPLICATE_SIBLING_PATH,
-    CHECK_PARAGRAPH_COLLECTION_PATH, CHECK_REPEATED_SENTENCE_BELOW_MIN_WORDS_PATH,
-    CHECK_REPEATED_SENTENCE_CARRIER_PATH, CHECK_REPEATED_SENTENCE_EQUAL_PATH,
-    CHECK_REPEATED_SENTENCE_INLINE_CODE_PATH, CHECK_REPEATED_SENTENCE_PAIR_PATH,
-    CHECK_SIBLING_HEADINGS_EMPTY_EMPTY_PATH, CHECK_SIBLING_HEADINGS_EMPTY_GUIDE_PATH,
-    CHECK_SIBLING_HEADINGS_PARENT_CHILD_PATH, CHECK_SIBLING_HEADINGS_SAME_LEAF_PATH,
-    CHECK_SIBLING_HEADINGS_SIBLING_PATH, CHECK_SINGLE_WORD_PATH, CHECK_SINGLE_WORD_SKILL_ID,
-    CHECK_SKILL_PHRASE_MENTION_PATH, CHECK_SKILL_PHRASE_NON_MENTION_PATH, DOCUMENT_ONE_PATH,
-    DOCUMENT_TWO_PATH, INLINE_CODE_SECOND_BLOCK, INLINE_CODE_SENTENCE, NEAR_DUPLICATE_BLOCK,
+    CARRIER_PREFIX_BLOCK, CHECK_HYPHENATED_SKILL_ID, CHECK_LONG_TEXT_PATH,
+    CHECK_NEAR_DUPLICATE_CHANGED_WORD_PATH, CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH,
+    CHECK_NEAR_DUPLICATE_EQUAL_PATH, CHECK_NEAR_DUPLICATE_SHORT_PATH,
+    CHECK_NEAR_DUPLICATE_SIBLING_PATH, CHECK_PARAGRAPH_COLLECTION_PATH,
+    CHECK_REPEATED_SENTENCE_BELOW_MIN_WORDS_PATH, CHECK_REPEATED_SENTENCE_CARRIER_PATH,
+    CHECK_REPEATED_SENTENCE_EQUAL_PATH, CHECK_REPEATED_SENTENCE_INLINE_CODE_PATH,
+    CHECK_REPEATED_SENTENCE_PAIR_PATH, CHECK_SIBLING_HEADINGS_EMPTY_EMPTY_PATH,
+    CHECK_SIBLING_HEADINGS_EMPTY_GUIDE_PATH, CHECK_SIBLING_HEADINGS_PARENT_CHILD_PATH,
+    CHECK_SIBLING_HEADINGS_SAME_LEAF_PATH, CHECK_SIBLING_HEADINGS_SIBLING_PATH,
+    CHECK_SINGLE_WORD_PATH, CHECK_SINGLE_WORD_SKILL_ID, CHECK_SKILL_PHRASE_MENTION_PATH,
+    CHECK_SKILL_PHRASE_NON_MENTION_PATH, DOCUMENT_ONE_PATH, DOCUMENT_TWO_PATH,
+    INLINE_CODE_SECOND_BLOCK, INLINE_CODE_SENTENCE, LONG_TEXT_BLOCK, NEAR_DUPLICATE_BLOCK,
     NEAR_DUPLICATE_CHANGED_BLOCK, PARAGRAPH_CODE_NORMALIZED, PARAGRAPH_SKILL_NORMALIZED,
     PARAGRAPH_TABLE_ROW_NORMALIZED, REPEATED_SENTENCE, REPEATED_SENTENCE_NORMALIZED,
     REPEATED_SENTENCE_OTHER_BLOCK,
@@ -25,7 +26,7 @@ use pudu::constant::{
     RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE, SPACE,
 };
 use pudu::embedding::Embed;
-use pudu::markdown::{build_excerpt, normalize_text};
+use pudu::markdown::normalize_text;
 use pudu::report::{Finding, Severity, build_pair_id};
 use std::path::{Path, PathBuf};
 
@@ -67,7 +68,7 @@ fn hyphenated_skill_id_matches_as_phrase() {
     let findings = get_findings_for_rule(&mention.findings, RULE_NAMES_OWN_SKILL);
     assert_eq!(findings.len(), 1);
     assert_eq!(
-        findings[0].right_excerpt,
+        findings[0].right_text,
         format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{CHECK_HYPHENATED_SKILL_ID}{BACKTICK}")
     );
 
@@ -84,12 +85,12 @@ fn single_word_skill_id_needs_the_word_skill() {
     assert_eq!(findings.len(), 2);
     assert_eq!(findings[0].left.line, 3);
     assert_eq!(findings[1].left.line, 5);
-    let expected_excerpt =
+    let expected_text =
         format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{CHECK_SINGLE_WORD_SKILL_ID}{BACKTICK}");
     assert!(
         findings
             .iter()
-            .all(|finding| finding.right_excerpt == expected_excerpt)
+            .all(|finding| finding.right_text == expected_text)
     );
 }
 
@@ -114,8 +115,8 @@ fn repeated_sentence_reports_once_per_unordered_pair() {
     assert_eq!(finding.left.path, DOCUMENT_ONE_PATH);
     assert_eq!(finding.left.line, 3);
     assert_eq!(finding.right.line, 9);
-    assert_eq!(finding.left_excerpt, REPEATED_SENTENCE);
-    assert_eq!(finding.right_excerpt, REPEATED_SENTENCE_OTHER_BLOCK);
+    assert_eq!(finding.left_text, REPEATED_SENTENCE);
+    assert_eq!(finding.right_text, REPEATED_SENTENCE_OTHER_BLOCK);
     assert_eq!(
         finding.id,
         build_pair_id(
@@ -139,7 +140,7 @@ fn repeated_sentence_reports_sentence_starting_with_inline_code() {
     let findings = get_findings_for_rule(&analysis.findings, RULE_REPEATED_SENTENCE);
     assert_eq!(findings.len(), 1);
     let finding = findings[0];
-    assert_eq!(finding.left_excerpt, INLINE_CODE_SENTENCE);
+    assert_eq!(finding.left_text, INLINE_CODE_SENTENCE);
     assert_eq!(
         finding.id,
         build_pair_id(
@@ -170,7 +171,7 @@ fn repeated_sentence_matches_across_documents_and_marks_carrier() {
     let finding = findings[0];
     assert_eq!(finding.left.path, DOCUMENT_TWO_PATH);
     assert_eq!(finding.right.path, DOCUMENT_ONE_PATH);
-    assert_eq!(finding.left_excerpt, REPEATED_SENTENCE);
+    assert_eq!(finding.left_text, REPEATED_SENTENCE);
     assert_eq!(
         finding.id,
         build_pair_id(
@@ -194,7 +195,8 @@ fn near_duplicate_reports_long_blocks_with_one_changed_word() {
     assert_eq!(finding.left.line, 5);
     assert_eq!(finding.right.path, DOCUMENT_TWO_PATH);
     assert_eq!(finding.right.line, 7);
-    assert_eq!(finding.left_excerpt, build_excerpt(NEAR_DUPLICATE_BLOCK));
+    assert_eq!(finding.left_text, NEAR_DUPLICATE_BLOCK);
+    assert_eq!(finding.right_text, NEAR_DUPLICATE_CHANGED_BLOCK);
     assert_eq!(
         finding.id,
         build_pair_id(
@@ -202,6 +204,17 @@ fn near_duplicate_reports_long_blocks_with_one_changed_word() {
             &normalize_text(NEAR_DUPLICATE_CHANGED_BLOCK)
         )
     );
+}
+
+#[test]
+fn long_text_is_reported_in_full_with_collapsed_whitespace() {
+    let analysis = analyze_fixture(CHECK_LONG_TEXT_PATH);
+    assert_eq!(analysis.blocks, 2);
+    let findings = get_findings_for_rule(&analysis.findings, RULE_DUPLICATE);
+    assert_eq!(findings.len(), 1);
+    assert!(LONG_TEXT_BLOCK.chars().count() > 96);
+    assert_eq!(findings[0].left_text, LONG_TEXT_BLOCK);
+    assert_eq!(findings[0].right_text, LONG_TEXT_BLOCK);
 }
 
 #[test]

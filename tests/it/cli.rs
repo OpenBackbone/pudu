@@ -1,11 +1,12 @@
 //! End-to-end checks of the CLI against the fixture tree.
 
 use crate::common::constant::{
-    ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, DUPLICATE_BLOCK,
-    FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, MARKDOWN_BLOCK_SEPARATOR, NEAR_DUPLICATE_BLOCK,
-    NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH, REPEATED_SENTENCE,
-    REPEATED_SENTENCE_BLOCK, REPEATED_SENTENCE_OTHER_BLOCK, SECOND_SECTION_HEADING,
-    SKILL_MENTION_BLOCK, SKILL_SOURCE, SUB_AGENTS_PATH, UNKNOWN_FIELD_CONFIG_PATH,
+    ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, CHECK_LONG_TEXT_PATH,
+    DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, LONG_TEXT_BLOCK,
+    MARKDOWN_BLOCK_SEPARATOR, NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK,
+    NESTED_SECTION_HEADING, OTHER_AGENTS_PATH, REPEATED_SENTENCE, REPEATED_SENTENCE_BLOCK,
+    REPEATED_SENTENCE_OTHER_BLOCK, SECOND_SECTION_HEADING, SKILL_MENTION_BLOCK, SKILL_SOURCE,
+    SUB_AGENTS_PATH, UNKNOWN_FIELD_CONFIG_PATH,
 };
 use pudu::constant::{
     AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME,
@@ -15,7 +16,7 @@ use pudu::constant::{
     RULE_NEAR_DUPLICATE, RULE_REPEATED_SENTENCE, SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL,
     SPACE, WARNINGS_LABEL,
 };
-use pudu::markdown::{build_excerpt, normalize_text};
+use pudu::markdown::normalize_text;
 use pudu::report::build_pair_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -86,9 +87,9 @@ fn warnings_report_repeated_sentence_and_near_duplicate() {
     assert_eq!(repeated["left"]["line"].as_u64(), Some(1));
     assert_eq!(repeated["right"]["path"].as_str(), Some(SUB_AGENTS_PATH));
     assert_eq!(repeated["right"]["line"].as_u64(), Some(1));
-    assert_eq!(repeated["left_excerpt"].as_str(), Some(REPEATED_SENTENCE));
+    assert_eq!(repeated["left_text"].as_str(), Some(REPEATED_SENTENCE));
     assert_eq!(
-        repeated["right_excerpt"].as_str(),
+        repeated["right_text"].as_str(),
         Some(REPEATED_SENTENCE_OTHER_BLOCK)
     );
     assert_eq!(
@@ -120,12 +121,12 @@ fn warnings_report_repeated_sentence_and_near_duplicate() {
         Some(SUB_AGENTS_PATH)
     );
     assert_eq!(
-        near_duplicate["left_excerpt"].as_str(),
-        Some(build_excerpt(NEAR_DUPLICATE_BLOCK).as_str())
+        near_duplicate["left_text"].as_str(),
+        Some(NEAR_DUPLICATE_BLOCK)
     );
     assert_eq!(
-        near_duplicate["right_excerpt"].as_str(),
-        Some(build_excerpt(NEAR_DUPLICATE_CHANGED_BLOCK).as_str())
+        near_duplicate["right_text"].as_str(),
+        Some(NEAR_DUPLICATE_CHANGED_BLOCK)
     );
     assert_eq!(
         near_duplicate["id"].as_str(),
@@ -276,17 +277,41 @@ fn text_groups_skill_name_mentions_under_one_header_with_match_ids() {
     let normalized = normalize_text(SKILL_MENTION_BLOCK);
     let alpha_id = build_pair_id(&normalized, ALPHA_SKILL_ID);
     let beta_id = build_pair_id(&normalized, BETA_SKILL_ID);
-    let alpha_excerpt = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{ALPHA_SKILL_ID}{BACKTICK}");
-    let beta_excerpt = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{BETA_SKILL_ID}{BACKTICK}");
+    let alpha_text = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{ALPHA_SKILL_ID}{BACKTICK}");
+    let beta_text = format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{BETA_SKILL_ID}{BACKTICK}");
     let header = format!(
         "{SEVERITY_ERROR_LABEL}{COLUMN_GAP}{RULE_NAMES_OWN_SKILL}{COLUMN_GAP}{AGENTS_FILE_NAME}{LOCATION_SEPARATOR}1{COLUMN_GAP}{GROUP_MATCH_COUNT_PREFIX}2{GROUP_MATCH_COUNT_SUFFIX}"
     );
     let expected = format!(
-        "{header}\n{EXCERPT_INDENT}{SKILL_MENTION_BLOCK}\n{GROUP_INDENT}{ALPHA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{alpha_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{alpha_excerpt}\n{GROUP_INDENT}{BETA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{beta_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{beta_excerpt}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 1 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
+        "{header}\n{EXCERPT_INDENT}{SKILL_MENTION_BLOCK}\n{GROUP_INDENT}{ALPHA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{alpha_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{alpha_text}\n{GROUP_INDENT}{BETA_SKILL_PATH}{LOCATION_SEPARATOR}1{COLUMN_GAP}{FINDING_ID_LABEL}{beta_id}\n{GROUP_INDENT}{EXCERPT_INDENT}{beta_text}\n\n2 {ERRORS_LABEL}, 0 {WARNINGS_LABEL} (3 {FILES_LABEL}, 1 {BLOCKS_LABEL}, 0 {EMBEDDED_LABEL})\n"
     );
     assert_eq!(stdout, expected);
     assert_ne!(alpha_id, beta_id);
     assert!(!stdout.contains(PAIR_ARROW));
+}
+
+#[test]
+fn long_text_is_printed_in_full_in_text_and_json_output() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(CHECK_LONG_TEXT_PATH);
+    let json = binary()
+        .arg(&fixture)
+        .args(["--no-embed", "--format", "json"])
+        .output()
+        .expect("run long text json check");
+    assert_eq!(json.status.code(), Some(1));
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json output");
+    let duplicate = find_finding(&value, RULE_DUPLICATE);
+    assert_eq!(duplicate["left_text"].as_str(), Some(LONG_TEXT_BLOCK));
+    assert_eq!(duplicate["right_text"].as_str(), Some(LONG_TEXT_BLOCK));
+
+    let text = binary()
+        .arg(&fixture)
+        .arg("--no-embed")
+        .output()
+        .expect("run long text check");
+    assert_eq!(text.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&text.stdout);
+    assert!(stdout.contains(&format!("{EXCERPT_INDENT}{LONG_TEXT_BLOCK}")));
 }
 
 #[test]

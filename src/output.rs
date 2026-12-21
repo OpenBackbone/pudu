@@ -160,16 +160,16 @@ fn build_finding_lines(finding: &Finding, painter: &Painter) -> Vec<String> {
         ),
         format!(
             "{EXCERPT_INDENT}{}",
-            painter.paint(STYLE_DIM, &finding.left_excerpt)
+            painter.paint(STYLE_DIM, &finding.left_text)
         ),
         format!(
             "{EXCERPT_INDENT}{}",
-            painter.paint(STYLE_DIM, &finding.right_excerpt)
+            painter.paint(STYLE_DIM, &finding.right_text)
         ),
     ]
 }
 
-/// Builds the header, shared excerpt and indented matches of a finding group.
+/// Builds the header, shared left text and indented matches of a finding group.
 fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec<String> {
     let Some(first) = group.findings.first() else {
         return Vec::new();
@@ -204,7 +204,7 @@ fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec
     }
     lines.push(format!(
         "{EXCERPT_INDENT}{}",
-        painter.paint(STYLE_DIM, &first.left_excerpt)
+        painter.paint(STYLE_DIM, &first.left_text)
     ));
     for finding in &group.findings {
         let score_prefix = match finding.score {
@@ -225,7 +225,7 @@ fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec
         lines.push(format!("{GROUP_INDENT}{score_prefix}{right}{id_part}"));
         lines.push(format!(
             "{GROUP_INDENT}{EXCERPT_INDENT}{}",
-            painter.paint(STYLE_DIM, &finding.right_excerpt)
+            painter.paint(STYLE_DIM, &finding.right_text)
         ));
     }
     lines
@@ -316,7 +316,7 @@ fn get_match_kind_label(kind: MatchKind) -> &'static str {
     }
 }
 
-/// Builds the lines of one query match: its header and its excerpt.
+/// Builds the lines of one query match: its header and its block text.
 fn build_query_match_lines(query_match: &QueryMatch, painter: &Painter) -> Vec<String> {
     let score = build_score_text(query_match.score, painter);
     let kind = painter.paint(STYLE_RULE, get_match_kind_label(query_match.kind));
@@ -325,10 +325,10 @@ fn build_query_match_lines(query_match: &QueryMatch, painter: &Painter) -> Vec<S
         query_match.location.line,
         painter,
     );
-    let excerpt = painter.paint(STYLE_DIM, &query_match.excerpt);
+    let text = painter.paint(STYLE_DIM, &query_match.text);
     vec![
         format!("{score}{COLUMN_GAP}{kind}{COLUMN_GAP}{location}"),
-        format!("{EXCERPT_INDENT}{excerpt}"),
+        format!("{EXCERPT_INDENT}{text}"),
     ]
 }
 

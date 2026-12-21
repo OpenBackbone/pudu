@@ -10,7 +10,7 @@ use crate::constant::{
     BGE_QUERY_PREFIX, EMBEDDING_VECTOR_COUNT_MESSAGE, EXACT_MATCH_SCORE, SHINGLE_WORDS,
 };
 use crate::embedding::{Embed, compute_cosine_similarity};
-use crate::markdown::{Block, BlockKind, build_excerpt, normalize_text};
+use crate::markdown::{Block, BlockKind, normalize_text};
 use crate::report::Location;
 use crate::shingle::{build_shingle_set, compute_near_duplicate_score};
 use serde::Serialize;
@@ -43,8 +43,8 @@ pub struct QueryMatch {
     pub score: f32,
     /// File and line of the block.
     pub location: Location,
-    /// Short excerpt from the block.
-    pub excerpt: String,
+    /// Full text of the block.
+    pub text: String,
 }
 
 /// Matches of a query against the rule blocks of a tree.
@@ -200,7 +200,7 @@ fn build_query_match(
         kind,
         score,
         location: build_location(block_reference),
-        excerpt: build_excerpt(&block_reference.block.text),
+        text: block_reference.block.text.clone(),
     }
 }
 
