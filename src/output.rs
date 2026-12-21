@@ -12,6 +12,7 @@ use crate::constant::{
     WARNINGS_LABEL,
 };
 use crate::discovery::Scope;
+use crate::query::QueryResult;
 use crate::report::{Finding, Severity};
 use crate::style::Painter;
 use serde::Serialize;
@@ -263,6 +264,18 @@ pub(crate) fn print_json(analysis: &Analysis, summary: &Summary) -> Result<(), s
     };
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
+}
+
+/// Builds the text report for a query search.
+pub fn build_query_text_report(result: &QueryResult, painter: &Painter) -> String {
+    let _ = (result, painter);
+    todo!()
+}
+
+/// Prints the JSON result of a query search followed by a newline.
+pub(crate) fn print_query_json(result: &QueryResult) -> Result<(), serde_json::Error> {
+    let _ = result;
+    todo!()
 }
 
 /// Prints the error for a JSON report that could not be encoded.
