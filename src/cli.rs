@@ -11,8 +11,10 @@ use crate::constant::{
 use crate::discovery::discover;
 use crate::embedding::CachedEmbedder;
 use crate::output::{
-    build_summary, build_text_report, print_json, print_json_error, print_query_json, print_scope,
+    build_query_text_report, build_summary, build_text_report, print_json, print_json_error,
+    print_query_json, print_scope,
 };
+use crate::query;
 use crate::style::{ColorMode, Painter};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
@@ -135,9 +137,27 @@ fn run_query(
     output: &Painter,
     errors: &Painter,
 ) -> Result<u8, crate::Error> {
-    // References the stub's inputs until the query mode is implemented.
-    let _ = (args.threshold, query, output, errors, print_query_json);
-    todo!()
+    let root = &args.path;
+    let config = config::load(root, args.config.as_deref())?;
+    let threshold = args.threshold.unwrap_or(config.thresholds.query);
+    let result = match args.no_embed {
+        true => query::search(root, &config, query, threshold, None)?,
+        false => {
+            let mut embedder = CachedEmbedder::new();
+            query::search(root, &config, query, threshold, Some(&mut embedder))?
+        }
+    };
+    match args.format {
+        Format::Text => print!("{}", build_query_text_report(&result, output)),
+        Format::Json => {
+            if let Err(error) = print_query_json(&result) {
+                print_json_error(&error, errors);
+                return Ok(EXIT_ERROR);
+            }
+        }
+    }
+    let failed = args.deny_warnings && !result.matches.is_empty();
+    Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
 }
 
 fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {

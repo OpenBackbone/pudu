@@ -37,6 +37,7 @@ npx skills add OpenBackbone/pudu
 ```sh
 pudu                 # check the current directory
 pudu scope           # show which skills each AGENTS.md owns
+pudu check --query TEXT  # list existing rule blocks matching TEXT
 pudu --no-embed      # exact and lexical checks only, no model download
 ```
 
@@ -81,6 +82,7 @@ skips the embedding checks (`repeated-in-skills`, `agents-restates-skill`,
 | --- | --- |
 | `pudu [PATH]` | Same as `pudu check [PATH]` (default: current directory) |
 | `pudu check [PATH]` | Run the checks |
+| `pudu check --query TEXT [PATH]` | List existing rule blocks that match `TEXT` |
 | `pudu scope [PATH]` | Print units, their owned skills and orphans |
 | `pudu init [PATH] [--force]` | Write the default `pudu.toml` |
 | `pudu allow <ID> --reason TEXT [--path PATH]` | Accept a semantic finding by adding it to the allowlist |
@@ -91,9 +93,11 @@ skips the embedding checks (`repeated-in-skills`, `agents-restates-skill`,
 | --- | --- |
 | `--config FILE` | Use this config instead of `PATH/pudu.toml` |
 | `--format text\|json` | Text for people (default), one JSON object for tools |
-| `--no-embed` | Skip the embedding checks |
+| `--no-embed` | Skip the embedding checks; with `--query`, list only exact, phrase and near-duplicate matches |
 | `--deny-warnings` | Fail on warnings too |
 | `--color auto\|always\|never` | Color text output; `auto` colors a terminal unless `NO_COLOR` is set |
+| `--query TEXT` | List existing rule blocks matching `TEXT` instead of running the checks |
+| `--threshold FLOAT` | Minimum semantic score for `--query`, overriding `thresholds.query`; requires `--query` |
 
 ## Output
 
@@ -104,9 +108,47 @@ skips the embedding checks (`repeated-in-skills`, `agents-restates-skill`,
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | clean |
-| `1` | errors, or warnings with `--deny-warnings` |
+| `0` | clean, or query matches without `--deny-warnings` |
+| `1` | errors, warnings with `--deny-warnings`, or query matches with `--deny-warnings` |
 | `2` | usage or runtime error |
+
+## Query
+
+`pudu check --query TEXT` (or `pudu --query TEXT`) lists existing rule blocks
+that already state `TEXT` instead of running the checks.
+
+| Kind | Match |
+| --- | --- |
+| `exact` | block and query are equal after normalising (code blocks included) |
+| `phrase` | block and query contain one another as a whole-word phrase, in either direction; score is shorter over longer word count |
+| `near-duplicate` | 8-word shingle Jaccard similarity at or above `thresholds.near_duplicate` |
+| `semantic` | cosine similarity between block and query embeddings at or above the query threshold (`thresholds.query`, or `--threshold`) |
+
+Matches sort by kind (in the order above), then score descending, then path
+and line. Duplicate texts at different locations are separate matches. Every
+match at or above the threshold is listed (exact, phrase and near-duplicate
+matches are not thresholded), with no cap on the number of matches. With
+embeddings, the normalised query is embedded with the BGE retrieval prefix.
+`--no-embed` lists only exact, phrase and near-duplicate matches.
+
+Query mode exits `0` after printing matches, `1` with `--deny-warnings` when any
+match is found, and `2` on a usage or runtime error, including a whitespace or
+punctuation-only query.
+
+Example on the synthetic fixture `tests/data/query/example`:
+
+```sh
+pudu check --query "Deploy only through the pipeline workflow" --no-embed tests/data/query/example
+```
+
+```text
+1.00  exact  AGENTS.md:3
+    Deploy only through the pipeline workflow.
+0.55  phrase  AGENTS.md:5
+    Deploy only through the pipeline workflow when a release is ready.
+
+2 matches (1 files, 3 blocks, 0 embedded)
+```
 
 ## Configuration
 
@@ -122,6 +164,7 @@ skill_skill = 0.90
 agents_skill = 0.80
 near_duplicate = 0.60
 repeated_in_file = 0.90
+query = 0.70
 
 [[allow]]
 id = "<finding id>"

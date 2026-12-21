@@ -47,6 +47,9 @@ pub const DEFAULT_REPEATED_IN_FILE_THRESHOLD: f32 = 0.90;
 /// `pudu check --query`.
 pub const DEFAULT_QUERY_THRESHOLD: f32 = 0.70;
 
+/// Similarity score of an exact block match.
+pub const EXACT_MATCH_SCORE: f32 = 1.0;
+
 /// Instruction prefix added to query text before embedding with the model.
 pub const BGE_QUERY_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
 
@@ -235,6 +238,21 @@ pub const SCOPE_UNITS_HEADER: &str = "units";
 
 /// Header of the orphans section in `scope` output.
 pub const SCOPE_ORPHANS_HEADER: &str = "orphans";
+
+/// Label of a match that equals the query after normalising.
+pub const MATCH_KIND_EXACT_LABEL: &str = "exact";
+
+/// Label of a match that contains the query as a phrase.
+pub const MATCH_KIND_PHRASE_LABEL: &str = "phrase";
+
+/// Label of a match that shares most shingles with the query.
+pub const MATCH_KIND_NEAR_DUPLICATE_LABEL: &str = "near-duplicate";
+
+/// Label of a match whose embedding is similar to the query embedding.
+pub const MATCH_KIND_SEMANTIC_LABEL: &str = "semantic";
+
+/// Label for matches in the query text summary.
+pub const MATCHES_LABEL: &str = "matches";
 
 /// Prefix of the message printed after writing `pudu.toml`.
 pub const INIT_WROTE_PREFIX: &str = "wrote ";

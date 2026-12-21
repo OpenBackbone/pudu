@@ -47,9 +47,11 @@ pub struct Analysis {
 
 /// One block with the file it came from.
 #[derive(Debug, Clone)]
-struct BlockReference<'a> {
-    path: &'a str,
-    block: &'a Block,
+pub(crate) struct BlockReference<'a> {
+    /// Display path of the file the block came from.
+    pub(crate) path: &'a str,
+    /// The referenced block.
+    pub(crate) block: &'a Block,
 }
 
 /// One sentence eligible for the repeated-sentence check.
@@ -79,7 +81,8 @@ fn read_document(root: &Path, display: &str, config: &Config) -> Result<Document
     })
 }
 
-fn build_location(block_reference: &BlockReference<'_>) -> Location {
+/// Builds the report location of a block reference.
+pub(crate) fn build_location(block_reference: &BlockReference<'_>) -> Location {
     Location {
         path: block_reference.path.to_string(),
         line: block_reference.block.line,
@@ -105,7 +108,8 @@ fn build_block_finding(
     }
 }
 
-fn contains_phrase(haystack: &str, needle: &str) -> bool {
+/// Returns whether `needle` occurs in `haystack` as a whole-word phrase.
+pub(crate) fn contains_phrase(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }
@@ -329,7 +333,10 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
-fn collect_semantic_blocks(documents: &BTreeMap<String, Document>) -> Vec<BlockReference<'_>> {
+/// Collects every non-code block of the documents in path order.
+pub(crate) fn collect_semantic_blocks(
+    documents: &BTreeMap<String, Document>,
+) -> Vec<BlockReference<'_>> {
     let mut blocks = Vec::new();
     for document in documents.values() {
         for block in &document.blocks {
@@ -534,13 +541,11 @@ fn sort_findings(findings: &mut [Finding]) {
     });
 }
 
-/// Runs every check against the workspace rooted at `root`; `embedder` adds the
-/// semantic checks when provided.
-pub fn analyze(
+/// Discovers a workspace and reads every rule document under `root`.
+pub(crate) fn load_documents(
     root: &Path,
     config: &Config,
-    embedder: Option<&mut dyn Embed>,
-) -> Result<Analysis, Error> {
+) -> Result<(Scope, BTreeMap<String, Document>), Error> {
     let scope = discover(root, config)?;
     let mut documents: BTreeMap<String, Document> = BTreeMap::new();
     for unit in &scope.units {
@@ -561,6 +566,17 @@ pub fn analyze(
             read_document(root, &skill.path, config)?,
         );
     }
+    Ok((scope, documents))
+}
+
+/// Runs every check against the workspace rooted at `root`; `embedder` adds the
+/// semantic checks when provided.
+pub fn analyze(
+    root: &Path,
+    config: &Config,
+    embedder: Option<&mut dyn Embed>,
+) -> Result<Analysis, Error> {
+    let (scope, documents) = load_documents(root, config)?;
 
     let mut findings = find_duplicates(&documents);
     findings.extend(find_repeated_sentences(&documents, config));

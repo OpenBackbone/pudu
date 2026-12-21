@@ -8,5 +8,6 @@ mod discovery;
 mod embedding;
 mod markdown;
 mod output;
+mod query;
 mod shingle;
 mod style;

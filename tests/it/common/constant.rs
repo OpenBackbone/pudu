@@ -263,3 +263,183 @@ pub const PARAGRAPH_CODE_NORMALIZED: &str = "code alpha beta gamma delta epsilon
 
 /// Normalised skill text in the paragraph collection fixture.
 pub const PARAGRAPH_SKILL_NORMALIZED: &str = "skill alpha beta gamma delta epsilon zeta five";
+
+/// Fixture tree for the README query example and CLI query tests.
+pub const QUERY_EXAMPLE_PATH: &str = "tests/data/query/example";
+
+/// Fixture tree with exact-match paragraphs and code blocks.
+pub const QUERY_EXACT_PATH: &str = "tests/data/query/exact";
+
+/// Fixture tree with phrase matches in both directions.
+pub const QUERY_PHRASE_PATH: &str = "tests/data/query/phrase";
+
+/// Fixture tree with near-duplicate blocks above and below the threshold.
+pub const QUERY_NEAR_DUPLICATE_PATH: &str = "tests/data/query/near_duplicate";
+
+/// Fixture tree with semantic-match blocks.
+pub const QUERY_SEMANTIC_PATH: &str = "tests/data/query/semantic";
+
+/// Fixture tree covering every match kind and ordering tie-breakers.
+pub const QUERY_ORDERING_PATH: &str = "tests/data/query/ordering";
+
+/// Fixture tree with duplicate, unique and code blocks for embedding calls.
+pub const QUERY_EMBEDDING_PATH: &str = "tests/data/query/embedding";
+
+/// Fixture tree with many phrase matches.
+pub const QUERY_MANY_PATH: &str = "tests/data/query/many";
+
+/// Config fixture setting thresholds.query above the semantic fixture score.
+pub const QUERY_THRESHOLD_CONFIG_PATH: &str = "tests/data/query/config/query_threshold.toml";
+
+/// Query matching the example fixture's exact and phrase blocks.
+pub const EXAMPLE_QUERY: &str = "Deploy only through the pipeline workflow";
+
+/// Exact block in the example fixture.
+pub const EXAMPLE_EXACT_BLOCK: &str = "Deploy only through the pipeline workflow.";
+
+/// Phrase block in the example fixture.
+pub const EXAMPLE_PHRASE_BLOCK: &str =
+    "Deploy only through the pipeline workflow when a release is ready.";
+
+/// Phrase score of the example fixture's longer block.
+pub const EXAMPLE_PHRASE_SCORE: f32 = 6.0 / 11.0;
+
+/// Number of matches for `EXAMPLE_QUERY` in the example fixture.
+pub const EXAMPLE_MATCH_COUNT: usize = 2;
+
+/// Number of files in the example fixture.
+pub const EXAMPLE_FILE_COUNT: usize = 1;
+
+/// Number of blocks in the example fixture.
+pub const EXAMPLE_BLOCK_COUNT: usize = 3;
+
+/// Line of the exact block in the example fixture.
+pub const EXAMPLE_EXACT_LINE: usize = 3;
+
+/// Line of the phrase block in the example fixture.
+pub const EXAMPLE_PHRASE_LINE: usize = 5;
+
+/// Query matching the shared exact paragraph in the exact fixture.
+pub const EXACT_SHARED_QUERY: &str = "Shared exact rule stays right here";
+
+/// Shared exact paragraph in the exact fixture.
+pub const EXACT_SHARED_BLOCK: &str = "Shared exact rule stays right here.";
+
+/// Query matching the fenced code block in the exact fixture.
+pub const EXACT_CODE_QUERY: &str = "Fenced exact rule lives only in code";
+
+/// Fenced code block in the exact fixture.
+pub const EXACT_CODE_BLOCK: &str = "Fenced exact rule lives only in code.";
+
+/// Query contained as a phrase in the first phrase fixture block.
+pub const PHRASE_QUERY: &str = "Delta phrase appears";
+
+/// Block containing the phrase query in the phrase fixture.
+pub const PHRASE_BLOCK_CONTAINS_QUERY: &str = "Delta phrase appears within this longer block text.";
+
+/// Score of the phrase contained inside a longer block.
+pub const PHRASE_FORWARD_SCORE: f32 = 3.0 / 8.0;
+
+/// Longer query containing the second phrase fixture block.
+pub const PHRASE_LONG_QUERY: &str =
+    "Please carefully find only hidden marker stays right here in that sentence";
+
+/// Block contained inside the long phrase query.
+pub const PHRASE_SHORT_BLOCK: &str = "Only hidden marker stays right here.";
+
+/// Score of the shorter block contained inside a longer query.
+pub const PHRASE_REVERSE_SCORE: f32 = 6.0 / 12.0;
+
+/// Query shared by the near-duplicate and ordering fixtures.
+pub const MATCHING_QUERY: &str =
+    "Amber beacon cedar drift ember flint grove harbor ivory jasper kelp linen";
+
+/// Near-duplicate block at or above the default threshold.
+pub const NEAR_DUPLICATE_ABOVE_BLOCK: &str =
+    "Amber beacon cedar drift ember flint grove harbor ivory jasper kelp mahogany.";
+
+/// Near-duplicate block below the default threshold.
+pub const NEAR_DUPLICATE_BELOW_BLOCK: &str =
+    "Amber beacon cedar drift ember flint grove harbor walnut birch maple willow.";
+
+/// Jaccard score of the near-duplicate block at or above the default threshold.
+pub const NEAR_DUPLICATE_ABOVE_SCORE: f32 = 4.0 / 6.0;
+
+/// Near-duplicate threshold that excludes the above-threshold fixture block.
+pub const STRICT_NEAR_DUPLICATE_THRESHOLD: f32 = 0.75;
+
+/// Query used by the semantic fixture tests.
+pub const SEMANTIC_QUERY: &str = "How do we deploy the service safely";
+
+/// Semantic fixture block above the default query threshold.
+pub const SEMANTIC_ABOVE_BLOCK: &str = "Release pipeline ships artifacts every morning.";
+
+/// Semantic fixture block below the default query threshold.
+pub const SEMANTIC_BELOW_BLOCK: &str = "Database backup schedule runs each night.";
+
+/// Cosine similarity of the above-threshold semantic vector to the query vector.
+pub const SEMANTIC_ABOVE_SCORE: f32 = 0.8;
+
+/// Cosine similarity of the below-threshold semantic vector to the query vector.
+pub const SEMANTIC_BELOW_SCORE: f32 = 0.6;
+
+/// Query embedding vector used by semantic tests.
+pub const QUERY_VECTOR: [f32; 2] = [1.0, 0.0];
+
+/// Embedding vector above the default query threshold.
+pub const ABOVE_THRESHOLD_VECTOR: [f32; 2] = [SEMANTIC_ABOVE_SCORE, SEMANTIC_BELOW_SCORE];
+
+/// Embedding vector below the default query threshold.
+pub const BELOW_THRESHOLD_VECTOR: [f32; 2] = [SEMANTIC_BELOW_SCORE, SEMANTIC_ABOVE_SCORE];
+
+/// Display path of the first ordering fixture file.
+pub const ORDERING_ALPHA_PATH: &str = "alpha/AGENTS.md";
+
+/// Display path of the second ordering fixture file.
+pub const ORDERING_BETA_PATH: &str = "beta/AGENTS.md";
+
+/// Phrase block contained inside the ordering query.
+pub const ORDERING_PHRASE_BLOCK: &str =
+    "Amber beacon cedar drift ember flint grove harbor ivory jasper.";
+
+/// Longer phrase block containing the ordering query.
+pub const ORDERING_PHRASE_LONG_BLOCK: &str = "Extra words amber beacon cedar drift ember flint grove harbor ivory jasper kelp linen more words here.";
+
+/// Phrase score of the shorter ordering phrase block.
+pub const ORDERING_PHRASE_SCORE: f32 = 10.0 / 12.0;
+
+/// Phrase score of the longer ordering phrase block.
+pub const ORDERING_LONG_PHRASE_SCORE: f32 = 12.0 / 17.0;
+
+/// Semantic ordering block above the default threshold.
+pub const ORDERING_SEMANTIC_BLOCK: &str = "Pi rho sigma tau upsilon phi.";
+
+/// Semantic ordering block below the default threshold.
+pub const ORDERING_BELOW_SEMANTIC_BLOCK: &str = "Kappa lambda mu nu xi omicron.";
+
+/// Query matching the shared exact block in the embedding fixture.
+pub const EMBEDDING_QUERY: &str = "Unique rule alpha states its words clearly";
+
+/// Duplicated non-code block in the embedding fixture.
+pub const EMBEDDING_SHARED_BLOCK: &str = "Unique rule alpha states its words clearly.";
+
+/// Unique non-code block in the embedding fixture.
+pub const EMBEDDING_OTHER_BLOCK: &str = "Unique rule beta states its words clearly.";
+
+/// Query phrase in the many-matches fixture.
+pub const MANY_QUERY: &str = "many matches listed";
+
+/// Number of matching blocks in the many-matches fixture.
+pub const MANY_MATCH_COUNT: usize = 30;
+
+/// Whitespace-only query for empty-query tests.
+pub const EMPTY_WHITESPACE_QUERY: &str = "   ";
+
+/// Punctuation-only query for empty-query tests.
+pub const EMPTY_PUNCTUATION_QUERY: &str = "?!.;,";
+
+/// Threshold configured in the query threshold config fixture.
+pub const CONFIG_QUERY_THRESHOLD: f32 = 0.85;
+
+/// Query matching no block in the example fixture.
+pub const NO_MATCH_QUERY: &str = "This sentence matches no fixture block at all";
