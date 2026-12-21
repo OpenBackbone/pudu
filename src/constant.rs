@@ -83,9 +83,6 @@ pub const CACHE_DIR_ENV: &str = "PUDU_CACHE_DIR";
 /// Delimiter line of a YAML frontmatter block.
 pub const FRONTMATTER_DELIMITER: &str = "---";
 
-/// Maximum characters shown in a finding excerpt.
-pub const EXCERPT_MAX_CHARS: usize = 96;
-
 /// Dot character that separates the parts of dotted abbreviations.
 pub const DOT: char = '.';
 
@@ -96,9 +93,6 @@ pub const SENTENCE_TERMINATORS: &[char] = &['?', '!'];
 pub const NON_TERMINAL_ABBREVIATIONS: &[&str] = &[
     "e.g.", "i.e.", "vs.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.",
 ];
-
-/// Suffix appended to a truncated excerpt.
-pub const ELLIPSIS: &str = "…";
 
 /// Rule id for exact duplicate blocks.
 pub const RULE_DUPLICATE: &str = "duplicate";
@@ -134,10 +128,10 @@ pub const SPACE: &str = " ";
 /// The word that marks a reference to a single-word skill id.
 pub const SKILL_WORD: &str = "skill";
 
-/// Opening and closing delimiter of inline code in excerpts.
+/// Opening and closing delimiter of inline code in block texts.
 pub const BACKTICK: &str = "`";
 
-/// Prefix of a finding excerpt that names a skill.
+/// Prefix of a finding text that names a skill.
 pub const NAMES_SKILL_LABEL: &str = "names skill";
 
 /// Process exit code when the run completed with no failing finding.
@@ -179,7 +173,7 @@ pub const SCORE_DECIMALS: usize = 2;
 /// Label before a finding id in text output.
 pub const FINDING_ID_LABEL: &str = "id ";
 
-/// Indentation of an excerpt line under a finding.
+/// Indentation of a block text line under a finding.
 pub const EXCERPT_INDENT: &str = "    ";
 
 /// Indentation of a match line under a grouped finding header.
@@ -288,7 +282,7 @@ pub const STYLE_RULE: Style = AnsiColor::Blue.on_default().bold();
 /// Style of similarity scores.
 pub const STYLE_SCORE: Style = AnsiColor::Magenta.on_default();
 
-/// Style of dimmed metadata, excerpts and finding ids.
+/// Style of dimmed metadata, block texts and finding ids.
 pub const STYLE_DIM: Style = Style::new().dimmed();
 
 /// Style of section headers and unit directories.

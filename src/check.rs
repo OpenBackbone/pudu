@@ -11,7 +11,7 @@ use crate::constant::{
 use crate::discovery::{Scope, Unit, discover};
 use crate::embedding::{Embed, compute_cosine_similarity};
 use crate::markdown::{
-    Block, BlockKind, SkillFrontmatter, build_excerpt, normalize_text, parse_blocks,
+    Block, BlockKind, SkillFrontmatter, collapse_whitespace, normalize_text, parse_blocks,
     parse_frontmatter, split_sentences,
 };
 use crate::report::{Finding, Location, Severity, build_pair_id};
@@ -57,7 +57,7 @@ pub(crate) struct BlockReference<'a> {
 /// One sentence eligible for the repeated-sentence check.
 #[derive(Debug, Clone)]
 struct EligibleSentence {
-    /// Original sentence text for the finding excerpt.
+    /// Original sentence text for the finding.
     text: String,
     /// Normalised sentence text for matching and the finding id.
     normalized: String,
@@ -103,8 +103,8 @@ fn build_block_finding(
         score,
         left: build_location(left),
         right: build_location(right),
-        left_excerpt: build_excerpt(&left.block.text),
-        right_excerpt: build_excerpt(&right.block.text),
+        left_text: left.block.text.clone(),
+        right_text: right.block.text.clone(),
     }
 }
 
@@ -200,8 +200,8 @@ fn build_repeated_sentence_finding(
         score: None,
         left: build_location(carrier),
         right: build_location(other),
-        left_excerpt: build_excerpt(sentence),
-        right_excerpt: build_excerpt(&other.block.text),
+        left_text: collapse_whitespace(sentence),
+        right_text: other.block.text.clone(),
     }
 }
 
@@ -322,10 +322,8 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
                         line: block.line,
                     },
                     right: skill_location,
-                    left_excerpt: build_excerpt(&block.text),
-                    right_excerpt: format!(
-                        "{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{skill_id}{BACKTICK}"
-                    ),
+                    left_text: block.text.clone(),
+                    right_text: format!("{NAMES_SKILL_LABEL}{SPACE}{BACKTICK}{skill_id}{BACKTICK}"),
                 });
             }
         }
@@ -533,8 +531,8 @@ fn find_semantic_findings(
                 path: CONFIG_FILE_NAME.to_string(),
                 line: FIRST_LINE,
             },
-            left_excerpt: entry.id.clone(),
-            right_excerpt: build_excerpt(&entry.reason),
+            left_text: entry.id.clone(),
+            right_text: collapse_whitespace(&entry.reason),
         });
     }
     Ok((warnings, stale_findings, embedded_blocks))

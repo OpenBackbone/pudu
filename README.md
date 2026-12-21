@@ -104,6 +104,8 @@ skips the embedding checks (`repeated-in-skills`, `agents-restates-skill`,
 - Text findings that share a severity, rule and first location are grouped under
   one header with their matches indented. A single finding keeps the
   `left ↔ right` line.
+- Findings show the full compared text with whitespace collapsed to single
+  spaces; query matches show the full block text.
 - JSON output is flat, one entry per finding, and never colored.
 
 | Exit code | Meaning |

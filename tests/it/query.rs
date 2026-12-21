@@ -6,17 +6,17 @@ use crate::common::constant::{
     EMPTY_WHITESPACE_QUERY, EXACT_CODE_BLOCK, EXACT_CODE_QUERY, EXACT_SHARED_BLOCK,
     EXACT_SHARED_QUERY, EXAMPLE_BLOCK_COUNT, EXAMPLE_EXACT_BLOCK, EXAMPLE_EXACT_LINE,
     EXAMPLE_FILE_COUNT, EXAMPLE_MATCH_COUNT, EXAMPLE_PHRASE_BLOCK, EXAMPLE_PHRASE_LINE,
-    EXAMPLE_PHRASE_SCORE, EXAMPLE_QUERY, MANY_MATCH_COUNT, MANY_QUERY, MATCHING_QUERY,
-    NEAR_DUPLICATE_ABOVE_BLOCK, NEAR_DUPLICATE_ABOVE_SCORE, NEAR_DUPLICATE_BELOW_BLOCK,
-    NO_MATCH_QUERY, ORDERING_ALPHA_PATH, ORDERING_BELOW_SEMANTIC_BLOCK, ORDERING_BETA_PATH,
-    ORDERING_LONG_PHRASE_SCORE, ORDERING_PHRASE_BLOCK, ORDERING_PHRASE_LONG_BLOCK,
-    ORDERING_PHRASE_SCORE, ORDERING_SEMANTIC_BLOCK, PHRASE_BLOCK_CONTAINS_QUERY,
-    PHRASE_FORWARD_SCORE, PHRASE_LONG_QUERY, PHRASE_QUERY, PHRASE_REVERSE_SCORE,
-    PHRASE_SHORT_BLOCK, QUERY_EMBEDDING_PATH, QUERY_EXACT_PATH, QUERY_EXAMPLE_PATH,
-    QUERY_MANY_PATH, QUERY_NEAR_DUPLICATE_PATH, QUERY_ORDERING_PATH, QUERY_PHRASE_PATH,
-    QUERY_SEMANTIC_PATH, QUERY_THRESHOLD_CONFIG_PATH, QUERY_VECTOR, SEMANTIC_ABOVE_BLOCK,
-    SEMANTIC_ABOVE_SCORE, SEMANTIC_BELOW_BLOCK, SEMANTIC_QUERY, STRICT_NEAR_DUPLICATE_THRESHOLD,
-    SUB_AGENTS_PATH,
+    EXAMPLE_PHRASE_SCORE, EXAMPLE_QUERY, LONG_TEXT_BLOCK, MANY_MATCH_COUNT, MANY_QUERY,
+    MATCHING_QUERY, NEAR_DUPLICATE_ABOVE_BLOCK, NEAR_DUPLICATE_ABOVE_SCORE,
+    NEAR_DUPLICATE_BELOW_BLOCK, NO_MATCH_QUERY, ORDERING_ALPHA_PATH, ORDERING_BELOW_SEMANTIC_BLOCK,
+    ORDERING_BETA_PATH, ORDERING_LONG_PHRASE_SCORE, ORDERING_PHRASE_BLOCK,
+    ORDERING_PHRASE_LONG_BLOCK, ORDERING_PHRASE_SCORE, ORDERING_SEMANTIC_BLOCK,
+    PHRASE_BLOCK_CONTAINS_QUERY, PHRASE_FORWARD_SCORE, PHRASE_LONG_QUERY, PHRASE_QUERY,
+    PHRASE_REVERSE_SCORE, PHRASE_SHORT_BLOCK, QUERY_EMBEDDING_PATH, QUERY_EXACT_PATH,
+    QUERY_EXAMPLE_PATH, QUERY_LONG_TEXT_PATH, QUERY_MANY_PATH, QUERY_NEAR_DUPLICATE_PATH,
+    QUERY_ORDERING_PATH, QUERY_PHRASE_PATH, QUERY_SEMANTIC_PATH, QUERY_THRESHOLD_CONFIG_PATH,
+    QUERY_VECTOR, SEMANTIC_ABOVE_BLOCK, SEMANTIC_ABOVE_SCORE, SEMANTIC_BELOW_BLOCK, SEMANTIC_QUERY,
+    STRICT_NEAR_DUPLICATE_THRESHOLD, SUB_AGENTS_PATH,
 };
 use crate::common::embedding::{MappedEmbedder, ShortEmbedder};
 use pudu::Error;
@@ -28,7 +28,7 @@ use pudu::constant::{
     MATCH_KIND_PHRASE_LABEL, MATCHES_LABEL, SCORE_DECIMALS, SPACE, SUMMARY_DETAIL_PREFIX,
     SUMMARY_DETAIL_SUFFIX, SUMMARY_LIST_SEPARATOR,
 };
-use pudu::markdown::{build_excerpt, normalize_text};
+use pudu::markdown::normalize_text;
 use pudu::query::{MatchKind, QueryMatch, QueryResult, search};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -116,16 +116,16 @@ fn exact_query_matches_paragraphs_and_code_blocks() {
     assert_eq!(shared.query, EXACT_SHARED_QUERY);
     assert_eq!(shared.matches.len(), 2);
     assert_match(&shared.matches[0], MatchKind::Exact, AGENTS_FILE_NAME, 3);
-    assert_eq!(shared.matches[0].excerpt, EXACT_SHARED_BLOCK);
+    assert_eq!(shared.matches[0].text, EXACT_SHARED_BLOCK);
     assert_eq!(shared.matches[0].score, EXACT_MATCH_SCORE);
     assert_match(&shared.matches[1], MatchKind::Exact, SUB_AGENTS_PATH, 1);
-    assert_eq!(shared.matches[1].excerpt, EXACT_SHARED_BLOCK);
+    assert_eq!(shared.matches[1].text, EXACT_SHARED_BLOCK);
     assert_eq!(shared.matches[1].score, EXACT_MATCH_SCORE);
 
     let code = search_fixture(QUERY_EXACT_PATH, EXACT_CODE_QUERY);
     assert_eq!(code.matches.len(), 1);
     assert_match(&code.matches[0], MatchKind::Exact, AGENTS_FILE_NAME, 5);
-    assert_eq!(code.matches[0].excerpt, EXACT_CODE_BLOCK);
+    assert_eq!(code.matches[0].text, EXACT_CODE_BLOCK);
     assert_eq!(code.matches[0].score, EXACT_MATCH_SCORE);
 }
 
@@ -134,13 +134,13 @@ fn phrase_query_matches_in_both_directions_with_word_ratio_score() {
     let forward = search_fixture(QUERY_PHRASE_PATH, PHRASE_QUERY);
     assert_eq!(forward.matches.len(), 1);
     assert_match(&forward.matches[0], MatchKind::Phrase, AGENTS_FILE_NAME, 3);
-    assert_eq!(forward.matches[0].excerpt, PHRASE_BLOCK_CONTAINS_QUERY);
+    assert_eq!(forward.matches[0].text, PHRASE_BLOCK_CONTAINS_QUERY);
     assert_score(forward.matches[0].score, PHRASE_FORWARD_SCORE);
 
     let reverse = search_fixture(QUERY_PHRASE_PATH, PHRASE_LONG_QUERY);
     assert_eq!(reverse.matches.len(), 1);
     assert_match(&reverse.matches[0], MatchKind::Phrase, AGENTS_FILE_NAME, 5);
-    assert_eq!(reverse.matches[0].excerpt, PHRASE_SHORT_BLOCK);
+    assert_eq!(reverse.matches[0].text, PHRASE_SHORT_BLOCK);
     assert_score(reverse.matches[0].score, PHRASE_REVERSE_SCORE);
 }
 
@@ -155,15 +155,12 @@ fn near_duplicate_respects_configured_shingle_threshold() {
         AGENTS_FILE_NAME,
         3,
     );
-    assert_eq!(
-        default_result.matches[0].excerpt,
-        NEAR_DUPLICATE_ABOVE_BLOCK
-    );
+    assert_eq!(default_result.matches[0].text, NEAR_DUPLICATE_ABOVE_BLOCK);
     assert!(
         default_result
             .matches
             .iter()
-            .all(|query_match| query_match.excerpt != NEAR_DUPLICATE_BELOW_BLOCK)
+            .all(|query_match| query_match.text != NEAR_DUPLICATE_BELOW_BLOCK)
     );
     assert_score(default_result.matches[0].score, NEAR_DUPLICATE_ABOVE_SCORE);
 
@@ -215,7 +212,7 @@ fn semantic_matches_use_embedding_threshold() {
     );
     assert_eq!(result.matches.len(), 1);
     assert_match(&result.matches[0], MatchKind::Semantic, AGENTS_FILE_NAME, 3);
-    assert_eq!(result.matches[0].excerpt, SEMANTIC_ABOVE_BLOCK);
+    assert_eq!(result.matches[0].text, SEMANTIC_ABOVE_BLOCK);
     assert_score(result.matches[0].score, SEMANTIC_ABOVE_SCORE);
 }
 
@@ -368,13 +365,10 @@ fn matches_sort_by_kind_score_path_and_line_with_one_match_per_block() {
     assert_score(result.matches[4].score, ORDERING_LONG_PHRASE_SCORE);
     assert_score(result.matches[5].score, NEAR_DUPLICATE_ABOVE_SCORE);
     assert_score(result.matches[6].score, SEMANTIC_ABOVE_SCORE);
-    assert_eq!(result.matches[3].excerpt, ORDERING_PHRASE_BLOCK);
-    assert_eq!(
-        result.matches[4].excerpt,
-        build_excerpt(ORDERING_PHRASE_LONG_BLOCK)
-    );
-    assert_eq!(result.matches[5].excerpt, NEAR_DUPLICATE_ABOVE_BLOCK);
-    assert_eq!(result.matches[6].excerpt, ORDERING_SEMANTIC_BLOCK);
+    assert_eq!(result.matches[3].text, ORDERING_PHRASE_BLOCK);
+    assert_eq!(result.matches[4].text, ORDERING_PHRASE_LONG_BLOCK);
+    assert_eq!(result.matches[5].text, NEAR_DUPLICATE_ABOVE_BLOCK);
+    assert_eq!(result.matches[6].text, ORDERING_SEMANTIC_BLOCK);
 }
 
 #[test]
@@ -434,7 +428,7 @@ fn query_json_has_query_matches_and_summary() {
         matches[0]["location"]["line"].as_u64(),
         Some(EXAMPLE_EXACT_LINE as u64)
     );
-    assert_eq!(matches[0]["excerpt"].as_str(), Some(EXAMPLE_EXACT_BLOCK));
+    assert_eq!(matches[0]["text"].as_str(), Some(EXAMPLE_EXACT_BLOCK));
     assert_eq!(matches[1]["kind"].as_str(), Some(MATCH_KIND_PHRASE_LABEL));
     assert_json_score(&matches[1]["score"], EXAMPLE_PHRASE_SCORE);
     assert_eq!(
@@ -445,7 +439,7 @@ fn query_json_has_query_matches_and_summary() {
         matches[1]["location"]["line"].as_u64(),
         Some(EXAMPLE_PHRASE_LINE as u64)
     );
-    assert_eq!(matches[1]["excerpt"].as_str(), Some(EXAMPLE_PHRASE_BLOCK));
+    assert_eq!(matches[1]["text"].as_str(), Some(EXAMPLE_PHRASE_BLOCK));
 
     let summary = &value["summary"];
     assert_eq!(
@@ -455,6 +449,30 @@ fn query_json_has_query_matches_and_summary() {
     assert_eq!(summary["files"].as_u64(), Some(EXAMPLE_FILE_COUNT as u64));
     assert_eq!(summary["blocks"].as_u64(), Some(EXAMPLE_BLOCK_COUNT as u64));
     assert_eq!(summary["embedded_blocks"].as_u64(), Some(0));
+}
+
+#[test]
+fn long_query_match_is_printed_in_full_in_text_and_json_output() {
+    let fixture = build_fixture_path(QUERY_LONG_TEXT_PATH);
+    let text = binary()
+        .arg("check")
+        .arg(&fixture)
+        .args(["--no-embed", "--query", LONG_TEXT_BLOCK])
+        .output()
+        .expect("run long query");
+    assert_eq!(text.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&text.stdout);
+    assert!(stdout.contains(&format!("{EXCERPT_INDENT}{LONG_TEXT_BLOCK}")));
+
+    let json = binary()
+        .arg("check")
+        .arg(&fixture)
+        .args(["--no-embed", "--query", LONG_TEXT_BLOCK, "--format", "json"])
+        .output()
+        .expect("run long query json");
+    assert_eq!(json.status.code(), Some(0));
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json output");
+    assert_eq!(value["matches"][0]["text"].as_str(), Some(LONG_TEXT_BLOCK));
 }
 
 #[test]
