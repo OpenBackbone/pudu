@@ -5,7 +5,9 @@ use crate::check::{
     BlockReference, build_location, collect_semantic_blocks, contains_phrase, load_documents,
 };
 use crate::config::Config;
-use crate::constant::{BGE_QUERY_PREFIX, EXACT_MATCH_SCORE, SHINGLE_WORDS};
+use crate::constant::{
+    BGE_QUERY_PREFIX, EMBEDDING_VECTOR_COUNT_MESSAGE, EXACT_MATCH_SCORE, SHINGLE_WORDS,
+};
 use crate::embedding::{Embed, compute_cosine_similarity};
 use crate::markdown::{Block, BlockKind, build_excerpt, normalize_text};
 use crate::report::Location;
@@ -15,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// How a query matched a block.
+///
+/// Variant order is the match priority and the sort order of matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MatchKind {
@@ -144,10 +148,16 @@ fn build_semantic_scores<'a>(
         .collect();
     request.push(format!("{BGE_QUERY_PREFIX}{normalized_query}"));
     let embeddings = embedder.embed(&request)?;
-    let query_vector: &[f32] = embeddings.last().map(Vec::as_slice).unwrap_or(&[]);
+    if embeddings.len() != request.len() {
+        return Err(Error::Embedding(EMBEDDING_VECTOR_COUNT_MESSAGE.to_string()));
+    }
+    let (query_embedding, block_embeddings) = embeddings
+        .split_last()
+        .ok_or_else(|| Error::Embedding(EMBEDDING_VECTOR_COUNT_MESSAGE.to_string()))?;
+    let query_vector = query_embedding.as_slice();
     let scores = unique_texts
         .iter()
-        .zip(embeddings.iter())
+        .zip(block_embeddings.iter())
         .map(|(text, vector)| (*text, compute_cosine_similarity(vector, query_vector)))
         .collect();
     Ok(Some(SemanticScores {
@@ -195,9 +205,6 @@ fn compute_phrase_score(block_normalized: &str, query_normalized: &str) -> Optio
     let block_words = block_normalized.split_whitespace().count();
     let query_words = query_normalized.split_whitespace().count();
     let longer = block_words.max(query_words);
-    if longer == 0 {
-        return None;
-    }
     let shorter = block_words.min(query_words);
     Some(shorter as f32 / longer as f32)
 }

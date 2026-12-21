@@ -18,14 +18,15 @@ use crate::common::constant::{
     SEMANTIC_ABOVE_SCORE, SEMANTIC_BELOW_BLOCK, SEMANTIC_QUERY, STRICT_NEAR_DUPLICATE_THRESHOLD,
     SUB_AGENTS_PATH,
 };
-use crate::common::embedding::MappedEmbedder;
+use crate::common::embedding::{MappedEmbedder, ShortEmbedder};
 use pudu::Error;
 use pudu::config::{Config, read as read_config};
 use pudu::constant::{
     AGENTS_FILE_NAME, BGE_QUERY_PREFIX, BLOCKS_LABEL, COLUMN_GAP, DEFAULT_QUERY_THRESHOLD,
-    EMBEDDED_LABEL, ERROR_PREFIX, EXACT_MATCH_SCORE, EXCERPT_INDENT, FILES_LABEL,
-    LOCATION_SEPARATOR, MATCH_KIND_EXACT_LABEL, MATCH_KIND_PHRASE_LABEL, MATCHES_LABEL,
-    SCORE_DECIMALS, SPACE, SUMMARY_DETAIL_PREFIX, SUMMARY_DETAIL_SUFFIX, SUMMARY_LIST_SEPARATOR,
+    EMBEDDED_LABEL, EMBEDDING_VECTOR_COUNT_MESSAGE, ERROR_PREFIX, EXACT_MATCH_SCORE,
+    EXCERPT_INDENT, FILES_LABEL, LOCATION_SEPARATOR, MATCH_KIND_EXACT_LABEL,
+    MATCH_KIND_PHRASE_LABEL, MATCHES_LABEL, SCORE_DECIMALS, SPACE, SUMMARY_DETAIL_PREFIX,
+    SUMMARY_DETAIL_SUFFIX, SUMMARY_LIST_SEPARATOR,
 };
 use pudu::markdown::{build_excerpt, normalize_text};
 use pudu::query::{MatchKind, QueryMatch, QueryResult, search};
@@ -219,7 +220,23 @@ fn semantic_matches_use_embedding_threshold() {
 }
 
 #[test]
-fn explicit_threshold_overrides_config_query_threshold() {
+fn short_embedding_response_is_an_error() {
+    let mut embedder = ShortEmbedder;
+    let result = search(
+        &build_fixture_path(QUERY_SEMANTIC_PATH),
+        &Config::default(),
+        SEMANTIC_QUERY,
+        DEFAULT_QUERY_THRESHOLD,
+        Some(&mut embedder),
+    );
+    assert!(matches!(
+        result,
+        Err(Error::Embedding(ref message)) if message == EMBEDDING_VECTOR_COUNT_MESSAGE
+    ));
+}
+
+#[test]
+fn search_uses_given_threshold_instead_of_config_query_threshold() {
     let config = read_config(&build_fixture_path(QUERY_THRESHOLD_CONFIG_PATH))
         .expect("read query threshold config");
     assert_eq!(config.thresholds.query, CONFIG_QUERY_THRESHOLD);

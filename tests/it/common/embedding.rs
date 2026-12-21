@@ -57,6 +57,19 @@ impl MappedEmbedder {
     }
 }
 
+/// Embedder that returns one vector fewer than the input texts.
+pub struct ShortEmbedder;
+
+impl Embed for ShortEmbedder {
+    fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
+        Ok(texts
+            .iter()
+            .take(texts.len().saturating_sub(1))
+            .map(|_| Vec::new())
+            .collect())
+    }
+}
+
 impl Embed for MappedEmbedder {
     fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
         self.calls.push(texts.to_vec());

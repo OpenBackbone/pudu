@@ -9,7 +9,7 @@ use crate::constant::{
     STYLE_WARNING, THRESHOLD_ARGUMENT_NAME,
 };
 use crate::discovery::discover;
-use crate::embedding::CachedEmbedder;
+use crate::embedding::{CachedEmbedder, Embed};
 use crate::output::{
     build_query_text_report, build_summary, build_text_report, print_json, print_json_error,
     print_query_json, print_scope,
@@ -108,24 +108,18 @@ fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8,
     if let Some(query) = args.query.as_deref() {
         return run_query(args, query, output, errors);
     }
-    let root = &args.path;
-    let config = config::load(root, args.config.as_deref())?;
-    let analysis = match args.no_embed {
-        true => analyze(root, &config, None)?,
-        false => {
-            let mut embedder = CachedEmbedder::new();
-            analyze(root, &config, Some(&mut embedder))?
-        }
-    };
+    let config = load_config(args)?;
+    let analysis = with_embedder(args.no_embed, |embedder| {
+        analyze(&args.path, &config, embedder)
+    })?;
     let summary = build_summary(&analysis);
-    match args.format {
-        Format::Text => print!("{}", build_text_report(&analysis, output)),
-        Format::Json => {
-            if let Err(error) = print_json(&analysis, &summary) {
-                print_json_error(&error, errors);
-                return Ok(EXIT_ERROR);
-            }
-        }
+    if let Some(code) = print_report(
+        args.format,
+        errors,
+        || build_text_report(&analysis, output),
+        || print_json(&analysis, &summary),
+    )? {
+        return Ok(code);
     }
     let failed = summary.errors > 0 || (args.deny_warnings && summary.warnings > 0);
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
@@ -137,27 +131,59 @@ fn run_query(
     output: &Painter,
     errors: &Painter,
 ) -> Result<u8, crate::Error> {
-    let root = &args.path;
-    let config = config::load(root, args.config.as_deref())?;
+    let config = load_config(args)?;
     let threshold = args.threshold.unwrap_or(config.thresholds.query);
-    let result = match args.no_embed {
-        true => query::search(root, &config, query, threshold, None)?,
-        false => {
-            let mut embedder = CachedEmbedder::new();
-            query::search(root, &config, query, threshold, Some(&mut embedder))?
-        }
-    };
-    match args.format {
-        Format::Text => print!("{}", build_query_text_report(&result, output)),
-        Format::Json => {
-            if let Err(error) = print_query_json(&result) {
-                print_json_error(&error, errors);
-                return Ok(EXIT_ERROR);
-            }
-        }
+    let result = with_embedder(args.no_embed, |embedder| {
+        query::search(&args.path, &config, query, threshold, embedder)
+    })?;
+    if let Some(code) = print_report(
+        args.format,
+        errors,
+        || build_query_text_report(&result, output),
+        || print_query_json(&result),
+    )? {
+        return Ok(code);
     }
     let failed = args.deny_warnings && !result.matches.is_empty();
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
+}
+
+/// Loads the configuration for the checked root from `--config` or its pudu.toml.
+fn load_config(args: &CheckArgs) -> Result<Config, crate::Error> {
+    config::load(&args.path, args.config.as_deref())
+}
+
+/// Runs a check or search with an embedder unless `--no-embed` was given.
+fn with_embedder<T>(
+    no_embed: bool,
+    run: impl FnOnce(Option<&mut dyn Embed>) -> Result<T, crate::Error>,
+) -> Result<T, crate::Error> {
+    match no_embed {
+        true => run(None),
+        false => {
+            let mut embedder = CachedEmbedder::new();
+            run(Some(&mut embedder))
+        }
+    }
+}
+
+/// Prints a report in the requested format; returns an exit code when JSON encoding fails.
+fn print_report(
+    format: Format,
+    errors: &Painter,
+    build_text: impl FnOnce() -> String,
+    print_json_report: impl FnOnce() -> Result<(), serde_json::Error>,
+) -> Result<Option<u8>, crate::Error> {
+    match format {
+        Format::Text => print!("{}", build_text()),
+        Format::Json => {
+            if let Err(error) = print_json_report() {
+                print_json_error(&error, errors);
+                return Ok(Some(EXIT_ERROR));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {

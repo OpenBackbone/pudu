@@ -257,6 +257,10 @@ pub const MATCHES_LABEL: &str = "matches";
 /// Prefix of the message printed after writing `pudu.toml`.
 pub const INIT_WROTE_PREFIX: &str = "wrote ";
 
+/// Message when the embedder returns a different number of vectors than texts.
+pub const EMBEDDING_VECTOR_COUNT_MESSAGE: &str =
+    "embedding returned a different number of vectors than texts";
+
 /// Prefix of the message printed when an allowlist entry exists.
 pub const ALLOW_EXISTS_PREFIX: &str = "already allowed: ";
 
