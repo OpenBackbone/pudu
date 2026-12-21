@@ -333,6 +333,27 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
+/// Counts the blocks in the documents after the word filter.
+pub(crate) fn count_blocks(documents: &BTreeMap<String, Document>) -> usize {
+    documents
+        .values()
+        .map(|document| document.blocks.len())
+        .sum()
+}
+
+/// Collects the normalised text of each block once, in first-seen order.
+pub(crate) fn collect_unique_texts<'a>(blocks: &[BlockReference<'a>]) -> Vec<&'a str> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut texts = Vec::new();
+    for block_reference in blocks {
+        let text = block_reference.block.normalized.as_str();
+        if seen.insert(text) {
+            texts.push(text);
+        }
+    }
+    texts
+}
+
 /// Collects every non-code block of the documents in path order.
 pub(crate) fn collect_semantic_blocks(
     documents: &BTreeMap<String, Document>,
@@ -392,19 +413,13 @@ fn find_semantic_findings(
     embedder: &mut dyn Embed,
 ) -> Result<(Vec<Finding>, Vec<Finding>, usize), Error> {
     let blocks = collect_semantic_blocks(documents);
-    let mut texts: Vec<String> = Vec::new();
-    for block_reference in &blocks {
-        let text = block_reference.block.normalized.clone();
-        if texts.contains(&text) {
-            continue;
-        }
-        texts.push(text);
-    }
-    let embeddings = embedder.embed(&texts)?;
+    let texts = collect_unique_texts(&blocks);
+    let request: Vec<String> = texts.iter().map(|text| (*text).to_string()).collect();
+    let embeddings = embedder.embed(&request)?;
     let vectors: BTreeMap<&str, &[f32]> = texts
         .iter()
         .zip(embeddings.iter())
-        .map(|(text, vector)| (text.as_str(), vector.as_slice()))
+        .map(|(text, vector)| (*text, vector.as_slice()))
         .collect();
     let embedded_blocks = texts.len();
 
@@ -583,10 +598,7 @@ pub fn analyze(
     findings.extend(find_near_duplicates(&documents, config));
     findings.extend(find_skill_name_mentions(&scope, &documents));
     let files = documents.len();
-    let blocks = documents
-        .values()
-        .map(|document| document.blocks.len())
-        .sum();
+    let blocks = count_blocks(&documents);
     let embedded_blocks = match embedder {
         Some(embedder) => {
             let (mut warnings, stale_findings, embedded_blocks) =

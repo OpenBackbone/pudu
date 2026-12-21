@@ -231,11 +231,32 @@ fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec
     lines
 }
 
+/// Builds the file, block and embedded count part of a summary line.
+fn build_summary_counts(files: usize, blocks: usize, embedded_blocks: usize) -> String {
+    format!(
+        "{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
+        files, blocks, embedded_blocks
+    )
+}
+
 fn build_summary_line(summary: &Summary) -> String {
     format!(
-        "{}{SPACE}{ERRORS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{WARNINGS_LABEL}{SUMMARY_DETAIL_PREFIX}{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
-        summary.errors, summary.warnings, summary.files, summary.blocks, summary.embedded_blocks
+        "{}{SPACE}{ERRORS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{WARNINGS_LABEL}{SUMMARY_DETAIL_PREFIX}{}",
+        summary.errors,
+        summary.warnings,
+        build_summary_counts(summary.files, summary.blocks, summary.embedded_blocks)
     )
+}
+
+/// Joins report lines with a blank separator before the summary line.
+fn join_report_lines(mut lines: Vec<String>, summary_line: String) -> String {
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines.push(summary_line);
+    let mut report = lines.join("\n");
+    report.push('\n');
+    report
 }
 
 /// Builds the grouped text report with its summary line.
@@ -248,13 +269,7 @@ pub fn build_text_report(analysis: &Analysis, painter: &Painter) -> String {
             _ => lines.extend(build_finding_group_lines(&group, painter)),
         }
     }
-    if !analysis.findings.is_empty() {
-        lines.push(String::new());
-    }
-    lines.push(build_summary_line(&summary));
-    let mut report = lines.join("\n");
-    report.push('\n');
-    report
+    join_report_lines(lines, build_summary_line(&summary))
 }
 
 /// Prints the JSON report followed by a newline.
@@ -320,11 +335,9 @@ fn build_query_match_lines(query_match: &QueryMatch, painter: &Painter) -> Vec<S
 /// Builds the query text summary line with match and block counts.
 fn build_query_summary_line(result: &QueryResult) -> String {
     format!(
-        "{}{SPACE}{MATCHES_LABEL}{SUMMARY_DETAIL_PREFIX}{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
+        "{}{SPACE}{MATCHES_LABEL}{SUMMARY_DETAIL_PREFIX}{}",
         result.matches.len(),
-        result.files,
-        result.blocks,
-        result.embedded_blocks
+        build_summary_counts(result.files, result.blocks, result.embedded_blocks)
     )
 }
 
@@ -334,13 +347,7 @@ pub fn build_query_text_report(result: &QueryResult, painter: &Painter) -> Strin
     for query_match in &result.matches {
         lines.extend(build_query_match_lines(query_match, painter));
     }
-    if !result.matches.is_empty() {
-        lines.push(String::new());
-    }
-    lines.push(build_query_summary_line(result));
-    let mut report = lines.join("\n");
-    report.push('\n');
-    report
+    join_report_lines(lines, build_query_summary_line(result))
 }
 
 /// Prints the JSON result of a query search followed by a newline.

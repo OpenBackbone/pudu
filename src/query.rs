@@ -2,7 +2,8 @@
 
 use crate::Error;
 use crate::check::{
-    BlockReference, build_location, collect_semantic_blocks, contains_phrase, load_documents,
+    BlockReference, build_location, collect_semantic_blocks, collect_unique_texts, contains_phrase,
+    count_blocks, load_documents,
 };
 use crate::config::Config;
 use crate::constant::{
@@ -75,10 +76,7 @@ pub fn search(
     }
     let (_, documents) = load_documents(root, config)?;
     let files = documents.len();
-    let blocks = documents
-        .values()
-        .map(|document| document.blocks.len())
-        .sum();
+    let blocks = count_blocks(&documents);
     let semantic_blocks = collect_semantic_blocks(&documents);
     let semantic_scores = build_semantic_scores(&semantic_blocks, &normalized_query, embedder)?;
     let embedded_blocks = semantic_scores
@@ -133,14 +131,7 @@ fn build_semantic_scores<'a>(
     let Some(embedder) = embedder else {
         return Ok(None);
     };
-    let mut unique_texts: Vec<&'a str> = Vec::new();
-    for block_reference in blocks {
-        let text = block_reference.block.normalized.as_str();
-        if unique_texts.contains(&text) {
-            continue;
-        }
-        unique_texts.push(text);
-    }
+    let unique_texts = collect_unique_texts(blocks);
     let embedded_blocks = unique_texts.len();
     let mut request: Vec<String> = unique_texts
         .iter()
