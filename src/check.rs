@@ -15,7 +15,7 @@ use crate::markdown::{
     parse_frontmatter, split_sentences,
 };
 use crate::report::{Finding, Location, Severity, build_pair_id};
-use crate::shingle::{build_shingle_set, compute_shingle_jaccard};
+use crate::shingle::{build_shingle_set, compute_near_duplicate_score};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -275,17 +275,17 @@ fn find_near_duplicates(documents: &BTreeMap<String, Document>, config: &Config)
     let mut findings = Vec::new();
     for (first_index, left) in blocks.iter().enumerate() {
         let left_shingles = &shingle_sets[first_index];
-        if left_shingles.is_empty() {
-            continue;
-        }
         for (right, right_shingles) in blocks.iter().zip(&shingle_sets).skip(first_index + 1) {
-            if right_shingles.is_empty() || should_skip_pair(left, right) {
+            if should_skip_pair(left, right) {
                 continue;
             }
-            let score = compute_shingle_jaccard(left_shingles, right_shingles);
-            if score < config.thresholds.near_duplicate {
+            let Some(score) = compute_near_duplicate_score(
+                left_shingles,
+                right_shingles,
+                config.thresholds.near_duplicate,
+            ) else {
                 continue;
-            }
+            };
             findings.push(build_similarity_finding(
                 RULE_NEAR_DUPLICATE,
                 score,

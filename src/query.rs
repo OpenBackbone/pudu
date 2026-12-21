@@ -10,9 +10,9 @@ use crate::constant::{
     BGE_QUERY_PREFIX, EMBEDDING_VECTOR_COUNT_MESSAGE, EXACT_MATCH_SCORE, SHINGLE_WORDS,
 };
 use crate::embedding::{Embed, compute_cosine_similarity};
-use crate::markdown::{Block, BlockKind, build_excerpt, normalize_text};
+use crate::markdown::{BlockKind, build_excerpt, normalize_text};
 use crate::report::Location;
-use crate::shingle::{build_shingle_set, compute_shingle_jaccard};
+use crate::shingle::{build_shingle_set, compute_near_duplicate_score};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -139,11 +139,9 @@ fn build_semantic_scores<'a>(
         .collect();
     request.push(format!("{BGE_QUERY_PREFIX}{normalized_query}"));
     let embeddings = embedder.embed(&request)?;
-    if embeddings.len() != request.len() {
-        return Err(Error::Embedding(EMBEDDING_VECTOR_COUNT_MESSAGE.to_string()));
-    }
     let (query_embedding, block_embeddings) = embeddings
         .split_last()
+        .filter(|_| embeddings.len() == request.len())
         .ok_or_else(|| Error::Embedding(EMBEDDING_VECTOR_COUNT_MESSAGE.to_string()))?;
     let query_vector = query_embedding.as_slice();
     let scores = unique_texts
@@ -176,7 +174,12 @@ fn match_block(
     if let Some(score) = compute_phrase_score(&block.normalized, normalized_query) {
         return Some((MatchKind::Phrase, score));
     }
-    if let Some(score) = compute_near_duplicate_score(block, query_shingles, config) {
+    let block_shingles = build_shingle_set(&block.normalized, SHINGLE_WORDS);
+    if let Some(score) = compute_near_duplicate_score(
+        &block_shingles,
+        query_shingles,
+        config.thresholds.near_duplicate,
+    ) {
         return Some((MatchKind::NearDuplicate, score));
     }
     let semantic_score = *semantic_scores?.scores.get(block.normalized.as_str())?;
@@ -198,26 +201,6 @@ fn compute_phrase_score(block_normalized: &str, query_normalized: &str) -> Optio
     let longer = block_words.max(query_words);
     let shorter = block_words.min(query_words);
     Some(shorter as f32 / longer as f32)
-}
-
-/// Returns the shingle Jaccard score when it reaches the near-duplicate threshold.
-fn compute_near_duplicate_score(
-    block: &Block,
-    query_shingles: &BTreeSet<String>,
-    config: &Config,
-) -> Option<f32> {
-    if query_shingles.is_empty() {
-        return None;
-    }
-    let block_shingles = build_shingle_set(&block.normalized, SHINGLE_WORDS);
-    if block_shingles.is_empty() {
-        return None;
-    }
-    let score = compute_shingle_jaccard(&block_shingles, query_shingles);
-    if score < config.thresholds.near_duplicate {
-        return None;
-    }
-    Some(score)
 }
 
 /// Builds the reported match for one block.

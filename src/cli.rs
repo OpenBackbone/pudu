@@ -108,7 +108,7 @@ fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8,
     if let Some(query) = args.query.as_deref() {
         return run_query(args, query, output, errors);
     }
-    let config = load_config(args)?;
+    let config = config::load(&args.path, args.config.as_deref())?;
     let analysis = with_embedder(args.no_embed, |embedder| {
         analyze(&args.path, &config, embedder)
     })?;
@@ -131,7 +131,7 @@ fn run_query(
     output: &Painter,
     errors: &Painter,
 ) -> Result<u8, crate::Error> {
-    let config = load_config(args)?;
+    let config = config::load(&args.path, args.config.as_deref())?;
     let threshold = args.threshold.unwrap_or(config.thresholds.query);
     let result = with_embedder(args.no_embed, |embedder| {
         query::search(&args.path, &config, query, threshold, embedder)
@@ -146,11 +146,6 @@ fn run_query(
     }
     let failed = args.deny_warnings && !result.matches.is_empty();
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
-}
-
-/// Loads the configuration for the checked root from `--config` or its pudu.toml.
-fn load_config(args: &CheckArgs) -> Result<Config, crate::Error> {
-    config::load(&args.path, args.config.as_deref())
 }
 
 /// Runs a check or search with an embedder unless `--no-embed` was given.
