@@ -118,7 +118,7 @@ fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8,
         errors,
         || build_text_report(&analysis, output),
         || print_json(&analysis, &summary),
-    )? {
+    ) {
         return Ok(code);
     }
     let failed = summary.errors > 0 || (args.deny_warnings && summary.warnings > 0);
@@ -141,7 +141,7 @@ fn run_query(
         errors,
         || build_query_text_report(&result, output),
         || print_query_json(&result),
-    )? {
+    ) {
         return Ok(code);
     }
     let failed = args.deny_warnings && !result.matches.is_empty();
@@ -162,23 +162,24 @@ fn with_embedder<T>(
     }
 }
 
-/// Prints a report in the requested format; returns an exit code when JSON encoding fails.
+/// Prints a report in the requested format; returns `Some(EXIT_ERROR)` when
+/// JSON encoding fails.
 fn print_report(
     format: Format,
     errors: &Painter,
     build_text: impl FnOnce() -> String,
     print_json_report: impl FnOnce() -> Result<(), serde_json::Error>,
-) -> Result<Option<u8>, crate::Error> {
+) -> Option<u8> {
     match format {
         Format::Text => print!("{}", build_text()),
         Format::Json => {
             if let Err(error) = print_json_report() {
                 print_json_error(&error, errors);
-                return Ok(Some(EXIT_ERROR));
+                return Some(EXIT_ERROR);
             }
         }
     }
-    Ok(None)
+    None
 }
 
 fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {

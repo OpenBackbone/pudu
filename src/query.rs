@@ -10,7 +10,7 @@ use crate::constant::{
     BGE_QUERY_PREFIX, EMBEDDING_VECTOR_COUNT_MESSAGE, EXACT_MATCH_SCORE, SHINGLE_WORDS,
 };
 use crate::embedding::{Embed, compute_cosine_similarity};
-use crate::markdown::{BlockKind, build_excerpt, normalize_text};
+use crate::markdown::{Block, BlockKind, build_excerpt, normalize_text};
 use crate::report::Location;
 use crate::shingle::{build_shingle_set, compute_near_duplicate_score};
 use serde::Serialize;
@@ -79,10 +79,9 @@ pub fn search(
     let blocks = count_blocks(&documents);
     let semantic_blocks = collect_semantic_blocks(&documents);
     let semantic_scores = build_semantic_scores(&semantic_blocks, &normalized_query, embedder)?;
-    let embedded_blocks = semantic_scores
-        .as_ref()
-        .map_or(0, |scores| scores.embedded_blocks);
+    let embedded_blocks = semantic_scores.as_ref().map_or(0, BTreeMap::len);
     let query_shingles = build_shingle_set(&normalized_query, SHINGLE_WORDS);
+    let query_words = normalized_query.split_whitespace().count();
     let mut matches = Vec::new();
     for document in documents.values() {
         for block in &document.blocks {
@@ -94,6 +93,7 @@ pub fn search(
                 &block_reference,
                 &normalized_query,
                 &query_shingles,
+                query_words,
                 config,
                 semantic_scores.as_ref(),
                 threshold,
@@ -113,26 +113,17 @@ pub fn search(
     })
 }
 
-/// Semantic similarities of unique block texts to a query.
-struct SemanticScores<'a> {
-    /// Cosine similarity for each unique normalised block text.
-    scores: BTreeMap<&'a str, f32>,
-    /// Number of unique block texts embedded.
-    embedded_blocks: usize,
-}
-
 /// Embeds the unique non-code block texts and the query in one model call and
 /// returns each block text's cosine similarity to the query.
 fn build_semantic_scores<'a>(
     blocks: &[BlockReference<'a>],
     normalized_query: &str,
     embedder: Option<&mut dyn Embed>,
-) -> Result<Option<SemanticScores<'a>>, Error> {
+) -> Result<Option<BTreeMap<&'a str, f32>>, Error> {
     let Some(embedder) = embedder else {
         return Ok(None);
     };
     let unique_texts = collect_unique_texts(blocks);
-    let embedded_blocks = unique_texts.len();
     let mut request: Vec<String> = unique_texts
         .iter()
         .map(|text| (*text).to_string())
@@ -149,10 +140,7 @@ fn build_semantic_scores<'a>(
         .zip(block_embeddings.iter())
         .map(|(text, vector)| (*text, compute_cosine_similarity(vector, query_vector)))
         .collect();
-    Ok(Some(SemanticScores {
-        scores,
-        embedded_blocks,
-    }))
+    Ok(Some(scores))
 }
 
 /// Picks the highest-priority match kind for one block, if any.
@@ -160,8 +148,9 @@ fn match_block(
     block_reference: &BlockReference<'_>,
     normalized_query: &str,
     query_shingles: &BTreeSet<String>,
+    query_words: usize,
     config: &Config,
-    semantic_scores: Option<&SemanticScores<'_>>,
+    semantic_scores: Option<&BTreeMap<&str, f32>>,
     threshold: f32,
 ) -> Option<(MatchKind, f32)> {
     let block = block_reference.block;
@@ -171,7 +160,7 @@ fn match_block(
     if block.kind == BlockKind::Code {
         return None;
     }
-    if let Some(score) = compute_phrase_score(&block.normalized, normalized_query) {
+    if let Some(score) = compute_phrase_score(block, normalized_query, query_words) {
         return Some((MatchKind::Phrase, score));
     }
     let block_shingles = build_shingle_set(&block.normalized, SHINGLE_WORDS);
@@ -182,7 +171,7 @@ fn match_block(
     ) {
         return Some((MatchKind::NearDuplicate, score));
     }
-    let semantic_score = *semantic_scores?.scores.get(block.normalized.as_str())?;
+    let semantic_score = *semantic_scores?.get(block.normalized.as_str())?;
     if semantic_score < threshold {
         return None;
     }
@@ -190,16 +179,14 @@ fn match_block(
 }
 
 /// Returns the phrase score when either text contains the other as a phrase.
-fn compute_phrase_score(block_normalized: &str, query_normalized: &str) -> Option<f32> {
-    let is_phrase = contains_phrase(block_normalized, query_normalized)
-        || contains_phrase(query_normalized, block_normalized);
+fn compute_phrase_score(block: &Block, query_normalized: &str, query_words: usize) -> Option<f32> {
+    let is_phrase = contains_phrase(&block.normalized, query_normalized)
+        || contains_phrase(query_normalized, &block.normalized);
     if !is_phrase {
         return None;
     }
-    let block_words = block_normalized.split_whitespace().count();
-    let query_words = query_normalized.split_whitespace().count();
-    let longer = block_words.max(query_words);
-    let shorter = block_words.min(query_words);
+    let longer = block.word_count.max(query_words);
+    let shorter = block.word_count.min(query_words);
     Some(shorter as f32 / longer as f32)
 }
 
