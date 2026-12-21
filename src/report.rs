@@ -37,9 +37,9 @@ pub struct Finding {
     pub left: Location,
     /// Second location of the pair.
     pub right: Location,
-    /// Full text of the first block.
+    /// Displayed text of the left item.
     pub left_text: String,
-    /// Full text of the second block.
+    /// Displayed text of the right item.
     pub right_text: String,
 }
 
