@@ -34,21 +34,12 @@ pub struct QueryMatch {
     pub excerpt: String,
 }
 
-/// Cutoffs for a query search.
-#[derive(Debug, Clone, PartialEq)]
-pub struct QueryOptions {
-    /// Maximum number of matches returned.
-    pub limit: usize,
-    /// Minimum similarity score for a match.
-    pub threshold: f32,
-}
-
 /// Matches of a query against the rule blocks of a tree.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct QueryResult {
     /// The query text.
     pub query: String,
-    /// Matching blocks, best first.
+    /// Every block at or above the threshold, best first.
     pub matches: Vec<QueryMatch>,
     /// Number of files searched.
     pub files: usize,
@@ -63,7 +54,7 @@ pub fn search(
     _root: &Path,
     _config: &Config,
     _query: &str,
-    _options: &QueryOptions,
+    _threshold: f32,
     _embedder: Option<&mut dyn Embed>,
 ) -> Result<QueryResult, Error> {
     todo!()
