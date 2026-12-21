@@ -5,14 +5,15 @@ use crate::constant::{
     BLOCKS_LABEL, CANNOT_ENCODE_JSON_MESSAGE, COLUMN_GAP, EMBEDDED_LABEL, ERROR_PREFIX,
     ERRORS_LABEL, EXCERPT_INDENT, FILES_LABEL, FINDING_ID_LABEL, GROUP_INDENT,
     GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX, GROUP_SCORE_PREFIX, GROUP_SCORE_SUFFIX,
-    LOCATION_SEPARATOR, PAIR_ARROW, SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER, SCORE_DECIMALS,
-    SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL, SKILL_INDENT, SPACE, STYLE_DIM, STYLE_ERROR,
-    STYLE_HEADER, STYLE_ORPHAN, STYLE_PATH, STYLE_RULE, STYLE_SCORE, STYLE_WARNING,
-    SUMMARY_DETAIL_PREFIX, SUMMARY_DETAIL_SUFFIX, SUMMARY_LIST_SEPARATOR, UNIT_INDENT,
-    WARNINGS_LABEL,
+    LOCATION_SEPARATOR, MATCH_KIND_EXACT_LABEL, MATCH_KIND_NEAR_DUPLICATE_LABEL,
+    MATCH_KIND_PHRASE_LABEL, MATCH_KIND_SEMANTIC_LABEL, MATCHES_LABEL, PAIR_ARROW,
+    SCOPE_ORPHANS_HEADER, SCOPE_UNITS_HEADER, SCORE_DECIMALS, SEVERITY_ERROR_LABEL,
+    SEVERITY_WARNING_LABEL, SKILL_INDENT, SPACE, STYLE_DIM, STYLE_ERROR, STYLE_HEADER,
+    STYLE_ORPHAN, STYLE_PATH, STYLE_RULE, STYLE_SCORE, STYLE_WARNING, SUMMARY_DETAIL_PREFIX,
+    SUMMARY_DETAIL_SUFFIX, SUMMARY_LIST_SEPARATOR, UNIT_INDENT, WARNINGS_LABEL,
 };
 use crate::discovery::Scope;
-use crate::query::QueryResult;
+use crate::query::{MatchKind, QueryMatch, QueryResult};
 use crate::report::{Finding, Severity};
 use crate::style::Painter;
 use serde::Serialize;
@@ -230,11 +231,32 @@ fn build_finding_group_lines(group: &FindingGroup<'_>, painter: &Painter) -> Vec
     lines
 }
 
+/// Builds the file, block and embedded count part of a summary line.
+fn build_summary_counts(files: usize, blocks: usize, embedded_blocks: usize) -> String {
+    format!(
+        "{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
+        files, blocks, embedded_blocks
+    )
+}
+
 fn build_summary_line(summary: &Summary) -> String {
     format!(
-        "{}{SPACE}{ERRORS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{WARNINGS_LABEL}{SUMMARY_DETAIL_PREFIX}{}{SPACE}{FILES_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{BLOCKS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{EMBEDDED_LABEL}{SUMMARY_DETAIL_SUFFIX}",
-        summary.errors, summary.warnings, summary.files, summary.blocks, summary.embedded_blocks
+        "{}{SPACE}{ERRORS_LABEL}{SUMMARY_LIST_SEPARATOR}{}{SPACE}{WARNINGS_LABEL}{SUMMARY_DETAIL_PREFIX}{}",
+        summary.errors,
+        summary.warnings,
+        build_summary_counts(summary.files, summary.blocks, summary.embedded_blocks)
     )
+}
+
+/// Joins report lines with a blank separator before the summary line.
+fn join_report_lines(mut lines: Vec<String>, summary_line: String) -> String {
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines.push(summary_line);
+    let mut report = lines.join("\n");
+    report.push('\n');
+    report
 }
 
 /// Builds the grouped text report with its summary line.
@@ -247,13 +269,7 @@ pub fn build_text_report(analysis: &Analysis, painter: &Painter) -> String {
             _ => lines.extend(build_finding_group_lines(&group, painter)),
         }
     }
-    if !analysis.findings.is_empty() {
-        lines.push(String::new());
-    }
-    lines.push(build_summary_line(&summary));
-    let mut report = lines.join("\n");
-    report.push('\n');
-    report
+    join_report_lines(lines, build_summary_line(&summary))
 }
 
 /// Prints the JSON report followed by a newline.
@@ -266,16 +282,88 @@ pub(crate) fn print_json(analysis: &Analysis, summary: &Summary) -> Result<(), s
     Ok(())
 }
 
+/// Counts shown in the query summary line and JSON report.
+#[derive(Debug, Serialize)]
+struct QuerySummary {
+    /// Number of matching blocks.
+    matches: usize,
+    /// Number of files searched.
+    files: usize,
+    /// Number of blocks examined.
+    blocks: usize,
+    /// Number of blocks embedded.
+    embedded_blocks: usize,
+}
+
+/// JSON report of a query search.
+#[derive(Debug, Serialize)]
+struct QueryJsonReport<'a> {
+    /// The query text.
+    query: &'a str,
+    /// Matching blocks in result order.
+    matches: &'a [QueryMatch],
+    /// Counts of the search.
+    summary: QuerySummary,
+}
+
+/// Returns the text label of a match kind.
+fn get_match_kind_label(kind: MatchKind) -> &'static str {
+    match kind {
+        MatchKind::Exact => MATCH_KIND_EXACT_LABEL,
+        MatchKind::Phrase => MATCH_KIND_PHRASE_LABEL,
+        MatchKind::NearDuplicate => MATCH_KIND_NEAR_DUPLICATE_LABEL,
+        MatchKind::Semantic => MATCH_KIND_SEMANTIC_LABEL,
+    }
+}
+
+/// Builds the lines of one query match: its header and its excerpt.
+fn build_query_match_lines(query_match: &QueryMatch, painter: &Painter) -> Vec<String> {
+    let score = build_score_text(query_match.score, painter);
+    let kind = painter.paint(STYLE_RULE, get_match_kind_label(query_match.kind));
+    let location = build_location_text(
+        &query_match.location.path,
+        query_match.location.line,
+        painter,
+    );
+    let excerpt = painter.paint(STYLE_DIM, &query_match.excerpt);
+    vec![
+        format!("{score}{COLUMN_GAP}{kind}{COLUMN_GAP}{location}"),
+        format!("{EXCERPT_INDENT}{excerpt}"),
+    ]
+}
+
+/// Builds the query text summary line with match and block counts.
+fn build_query_summary_line(result: &QueryResult) -> String {
+    format!(
+        "{}{SPACE}{MATCHES_LABEL}{SUMMARY_DETAIL_PREFIX}{}",
+        result.matches.len(),
+        build_summary_counts(result.files, result.blocks, result.embedded_blocks)
+    )
+}
+
 /// Builds the text report for a query search.
 pub fn build_query_text_report(result: &QueryResult, painter: &Painter) -> String {
-    let _ = (result, painter);
-    todo!()
+    let mut lines = Vec::new();
+    for query_match in &result.matches {
+        lines.extend(build_query_match_lines(query_match, painter));
+    }
+    join_report_lines(lines, build_query_summary_line(result))
 }
 
 /// Prints the JSON result of a query search followed by a newline.
 pub(crate) fn print_query_json(result: &QueryResult) -> Result<(), serde_json::Error> {
-    let _ = result;
-    todo!()
+    let report = QueryJsonReport {
+        query: &result.query,
+        matches: &result.matches,
+        summary: QuerySummary {
+            matches: result.matches.len(),
+            files: result.files,
+            blocks: result.blocks,
+            embedded_blocks: result.embedded_blocks,
+        },
+    };
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
 }
 
 /// Prints the error for a JSON report that could not be encoded.

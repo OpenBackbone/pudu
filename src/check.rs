@@ -15,7 +15,7 @@ use crate::markdown::{
     parse_frontmatter, split_sentences,
 };
 use crate::report::{Finding, Location, Severity, build_pair_id};
-use crate::shingle::{build_shingle_set, compute_shingle_jaccard};
+use crate::shingle::{build_shingle_set, compute_near_duplicate_score};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -47,9 +47,11 @@ pub struct Analysis {
 
 /// One block with the file it came from.
 #[derive(Debug, Clone)]
-struct BlockReference<'a> {
-    path: &'a str,
-    block: &'a Block,
+pub(crate) struct BlockReference<'a> {
+    /// Display path of the file the block came from.
+    pub(crate) path: &'a str,
+    /// The referenced block.
+    pub(crate) block: &'a Block,
 }
 
 /// One sentence eligible for the repeated-sentence check.
@@ -79,7 +81,8 @@ fn read_document(root: &Path, display: &str, config: &Config) -> Result<Document
     })
 }
 
-fn build_location(block_reference: &BlockReference<'_>) -> Location {
+/// Builds the report location of a block reference.
+pub(crate) fn build_location(block_reference: &BlockReference<'_>) -> Location {
     Location {
         path: block_reference.path.to_string(),
         line: block_reference.block.line,
@@ -105,7 +108,8 @@ fn build_block_finding(
     }
 }
 
-fn contains_phrase(haystack: &str, needle: &str) -> bool {
+/// Returns whether `needle` occurs in `haystack` as a whole-word phrase.
+pub(crate) fn contains_phrase(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }
@@ -271,17 +275,17 @@ fn find_near_duplicates(documents: &BTreeMap<String, Document>, config: &Config)
     let mut findings = Vec::new();
     for (first_index, left) in blocks.iter().enumerate() {
         let left_shingles = &shingle_sets[first_index];
-        if left_shingles.is_empty() {
-            continue;
-        }
         for (right, right_shingles) in blocks.iter().zip(&shingle_sets).skip(first_index + 1) {
-            if right_shingles.is_empty() || should_skip_pair(left, right) {
+            if should_skip_pair(left, right) {
                 continue;
             }
-            let score = compute_shingle_jaccard(left_shingles, right_shingles);
-            if score < config.thresholds.near_duplicate {
+            let Some(score) = compute_near_duplicate_score(
+                left_shingles,
+                right_shingles,
+                config.thresholds.near_duplicate,
+            ) else {
                 continue;
-            }
+            };
             findings.push(build_similarity_finding(
                 RULE_NEAR_DUPLICATE,
                 score,
@@ -329,7 +333,31 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
-fn collect_semantic_blocks(documents: &BTreeMap<String, Document>) -> Vec<BlockReference<'_>> {
+/// Counts the blocks in the documents after the word filter.
+pub(crate) fn count_blocks(documents: &BTreeMap<String, Document>) -> usize {
+    documents
+        .values()
+        .map(|document| document.blocks.len())
+        .sum()
+}
+
+/// Collects the normalised text of each block once, in first-seen order.
+pub(crate) fn collect_unique_texts<'a>(blocks: &[BlockReference<'a>]) -> Vec<&'a str> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut texts = Vec::new();
+    for block_reference in blocks {
+        let text = block_reference.block.normalized.as_str();
+        if seen.insert(text) {
+            texts.push(text);
+        }
+    }
+    texts
+}
+
+/// Collects every non-code block of the documents in path order.
+pub(crate) fn collect_semantic_blocks(
+    documents: &BTreeMap<String, Document>,
+) -> Vec<BlockReference<'_>> {
     let mut blocks = Vec::new();
     for document in documents.values() {
         for block in &document.blocks {
@@ -385,19 +413,13 @@ fn find_semantic_findings(
     embedder: &mut dyn Embed,
 ) -> Result<(Vec<Finding>, Vec<Finding>, usize), Error> {
     let blocks = collect_semantic_blocks(documents);
-    let mut texts: Vec<String> = Vec::new();
-    for block_reference in &blocks {
-        let text = block_reference.block.normalized.clone();
-        if texts.contains(&text) {
-            continue;
-        }
-        texts.push(text);
-    }
-    let embeddings = embedder.embed(&texts)?;
+    let texts = collect_unique_texts(&blocks);
+    let request: Vec<String> = texts.iter().map(|text| (*text).to_string()).collect();
+    let embeddings = embedder.embed(&request)?;
     let vectors: BTreeMap<&str, &[f32]> = texts
         .iter()
         .zip(embeddings.iter())
-        .map(|(text, vector)| (text.as_str(), vector.as_slice()))
+        .map(|(text, vector)| (*text, vector.as_slice()))
         .collect();
     let embedded_blocks = texts.len();
 
@@ -534,13 +556,11 @@ fn sort_findings(findings: &mut [Finding]) {
     });
 }
 
-/// Runs every check against the workspace rooted at `root`; `embedder` adds the
-/// semantic checks when provided.
-pub fn analyze(
+/// Discovers a workspace and reads every rule document under `root`.
+pub(crate) fn load_documents(
     root: &Path,
     config: &Config,
-    embedder: Option<&mut dyn Embed>,
-) -> Result<Analysis, Error> {
+) -> Result<(Scope, BTreeMap<String, Document>), Error> {
     let scope = discover(root, config)?;
     let mut documents: BTreeMap<String, Document> = BTreeMap::new();
     for unit in &scope.units {
@@ -561,16 +581,24 @@ pub fn analyze(
             read_document(root, &skill.path, config)?,
         );
     }
+    Ok((scope, documents))
+}
+
+/// Runs every check against the workspace rooted at `root`; `embedder` adds the
+/// semantic checks when provided.
+pub fn analyze(
+    root: &Path,
+    config: &Config,
+    embedder: Option<&mut dyn Embed>,
+) -> Result<Analysis, Error> {
+    let (scope, documents) = load_documents(root, config)?;
 
     let mut findings = find_duplicates(&documents);
     findings.extend(find_repeated_sentences(&documents, config));
     findings.extend(find_near_duplicates(&documents, config));
     findings.extend(find_skill_name_mentions(&scope, &documents));
     let files = documents.len();
-    let blocks = documents
-        .values()
-        .map(|document| document.blocks.len())
-        .sum();
+    let blocks = count_blocks(&documents);
     let embedded_blocks = match embedder {
         Some(embedder) => {
             let (mut warnings, stale_findings, embedded_blocks) =

@@ -28,3 +28,20 @@ pub fn compute_shingle_jaccard(left: &BTreeSet<String>, right: &BTreeSet<String>
     let union = left.union(right).count();
     intersection as f32 / union as f32
 }
+
+/// Returns the Jaccard score when both shingle sets are non-empty and the
+/// score reaches `threshold`.
+pub(crate) fn compute_near_duplicate_score(
+    left: &BTreeSet<String>,
+    right: &BTreeSet<String>,
+    threshold: f32,
+) -> Option<f32> {
+    if left.is_empty() || right.is_empty() {
+        return None;
+    }
+    let score = compute_shingle_jaccard(left, right);
+    if score < threshold {
+        return None;
+    }
+    Some(score)
+}
