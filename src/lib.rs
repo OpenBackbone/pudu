@@ -9,6 +9,7 @@ pub mod discovery;
 pub mod embedding;
 pub mod markdown;
 pub mod output;
+pub mod query;
 pub mod report;
 pub mod shingle;
 pub mod style;
@@ -71,4 +72,7 @@ pub enum Error {
     /// No user cache directory could be determined.
     #[error("cache directory is not available")]
     NoCacheDir,
+    /// The query text is empty or only whitespace.
+    #[error("query is empty")]
+    EmptyQuery,
 }

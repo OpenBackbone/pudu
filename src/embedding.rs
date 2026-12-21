@@ -10,6 +10,10 @@ use std::path::Path;
 pub trait Embed {
     /// Returns one vector for each input text, in the same order.
     fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error>;
+
+    /// Returns one vector for each input text without reading or writing the
+    /// vector cache.
+    fn embed_uncached(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error>;
 }
 
 /// Thin wrapper around fastembed's `bge-small-en-v1.5` model.
@@ -89,6 +93,10 @@ impl Embed for CachedEmbedder {
             .iter()
             .map(|text| vectors.get(text).cloned().unwrap_or_default())
             .collect())
+    }
+
+    fn embed_uncached(&mut self, _texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
+        todo!()
     }
 }
 

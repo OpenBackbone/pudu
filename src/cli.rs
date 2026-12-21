@@ -4,12 +4,15 @@ use crate::check::analyze;
 use crate::config::{self, AllowEntry, Config};
 use crate::constant::{
     ALLOW_EXISTS_PREFIX, ALLOW_WROTE_CONNECTOR, ALLOW_WROTE_PREFIX, CLI_ABOUT, CONFIG_FILE_NAME,
-    ERROR_PREFIX, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, INIT_WROTE_PREFIX, PACKAGE_NAME,
-    PATH_ARGUMENT_NAME, ROOT_DISPLAY, STYLE_ERROR, STYLE_SUCCESS, STYLE_WARNING,
+    ERROR_PREFIX, EXIT_ERROR, EXIT_FINDINGS, EXIT_OK, INIT_WROTE_PREFIX, LIMIT_ARGUMENT_NAME,
+    PACKAGE_NAME, PATH_ARGUMENT_NAME, QUERY_ARGUMENT_NAME, ROOT_DISPLAY, STYLE_ERROR,
+    STYLE_SUCCESS, STYLE_WARNING, THRESHOLD_ARGUMENT_NAME,
 };
 use crate::discovery::discover;
 use crate::embedding::CachedEmbedder;
-use crate::output::{build_summary, build_text_report, print_json, print_json_error, print_scope};
+use crate::output::{
+    build_summary, build_text_report, print_json, print_json_error, print_query_json, print_scope,
+};
 use crate::style::{ColorMode, Painter};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
@@ -43,6 +46,15 @@ struct CheckArgs {
     /// Treat warnings as failures.
     #[arg(long)]
     deny_warnings: bool,
+    /// List existing rule blocks matching TEXT instead of running the checks.
+    #[arg(long, value_name = QUERY_ARGUMENT_NAME)]
+    query: Option<String>,
+    /// Maximum number of query matches to return.
+    #[arg(long, value_name = LIMIT_ARGUMENT_NAME, requires = "query")]
+    limit: Option<usize>,
+    /// Minimum similarity score for a query match.
+    #[arg(long, value_name = THRESHOLD_ARGUMENT_NAME, requires = "query")]
+    threshold: Option<f32>,
 }
 
 /// Command-line arguments of pudu.
@@ -94,6 +106,9 @@ enum Command {
 }
 
 fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8, crate::Error> {
+    if let Some(query) = args.query.as_deref() {
+        return run_query(args, query, output, errors);
+    }
     let root = &args.path;
     let config = config::load(root, args.config.as_deref())?;
     let analysis = match args.no_embed {
@@ -115,6 +130,24 @@ fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8,
     }
     let failed = summary.errors > 0 || (args.deny_warnings && summary.warnings > 0);
     Ok(if failed { EXIT_FINDINGS } else { EXIT_OK })
+}
+
+fn run_query(
+    args: &CheckArgs,
+    query: &str,
+    output: &Painter,
+    errors: &Painter,
+) -> Result<u8, crate::Error> {
+    // References the stub's inputs until the query mode is implemented.
+    let _ = (
+        args.limit,
+        args.threshold,
+        query,
+        output,
+        errors,
+        print_query_json,
+    );
+    todo!()
 }
 
 fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {

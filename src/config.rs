@@ -3,7 +3,7 @@
 use crate::Error;
 use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
-    DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
+    DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_QUERY_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
 };
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,9 @@ pub struct Thresholds {
     /// Minimum cosine similarity between two paragraphs of one document for
     /// `repeated-in-file`.
     pub repeated_in_file: f32,
+    /// Minimum cosine similarity between a query and a block for
+    /// `pudu check --query`.
+    pub query: f32,
 }
 
 impl Default for Thresholds {
@@ -63,6 +66,7 @@ impl Default for Thresholds {
             agents_skill: DEFAULT_AGENTS_SKILL_THRESHOLD,
             near_duplicate: DEFAULT_NEAR_DUPLICATE_THRESHOLD,
             repeated_in_file: DEFAULT_REPEATED_IN_FILE_THRESHOLD,
+            query: DEFAULT_QUERY_THRESHOLD,
         }
     }
 }

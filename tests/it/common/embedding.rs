@@ -29,4 +29,8 @@ impl Embed for FixedEmbedder {
         self.received_texts.extend(texts.iter().cloned());
         Ok(texts.iter().map(|_| self.vector.clone()).collect())
     }
+
+    fn embed_uncached(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
+        self.embed(texts)
+    }
 }

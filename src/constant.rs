@@ -43,6 +43,25 @@ pub const DEFAULT_NEAR_DUPLICATE_THRESHOLD: f32 = 0.60;
 /// for `repeated-in-file`.
 pub const DEFAULT_REPEATED_IN_FILE_THRESHOLD: f32 = 0.90;
 
+/// Default cosine similarity threshold between a query and a block for
+/// `pudu check --query`.
+pub const DEFAULT_QUERY_THRESHOLD: f32 = 0.70;
+
+/// Default maximum number of matches returned by `pudu check --query`.
+pub const DEFAULT_QUERY_LIMIT: usize = 5;
+
+/// Instruction prefix added to query text before embedding with the model.
+pub const BGE_QUERY_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
+
+/// Display name of the query argument in help output.
+pub const QUERY_ARGUMENT_NAME: &str = "TEXT";
+
+/// Display name of the query match limit argument in help output.
+pub const LIMIT_ARGUMENT_NAME: &str = "N";
+
+/// Display name of the query threshold argument in help output.
+pub const THRESHOLD_ARGUMENT_NAME: &str = "FLOAT";
+
 /// Number of words in each word shingle used for near-duplicate detection.
 pub const SHINGLE_WORDS: usize = 8;
 
