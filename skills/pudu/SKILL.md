@@ -1,6 +1,6 @@
 ---
 name: pudu
-description: Find and remove rules written twice across AGENTS.md files and skills with the pudu CLI. Use when asked to deduplicate, clean up or audit agent instructions, when pudu is mentioned, or after moving a rule between an AGENTS.md and a skill.
+description: Find and remove rules written twice across AGENTS.md files and skills with the pudu CLI. Use when asked to deduplicate, clean up or audit agent instructions, before adding a rule to an AGENTS.md or skill, when pudu is mentioned, or after moving a rule between an AGENTS.md and a skill.
 ---
 
 ## Run
@@ -13,6 +13,14 @@ description: Find and remove rules written twice across AGENTS.md files and skil
 - `pudu scope` shows which AGENTS.md owns which skill. `--format json` gives
   one entry per finding for parsing.
 - Not installed: `cargo install --git https://github.com/OpenBackbone/pudu`.
+
+## Before adding a rule
+
+- Run `pudu check --query "<rule>"` from the same root as `pudu check`. Each
+  match is a block that already states the rule.
+- On a match, edit that block at its owner (table below) instead of adding a
+  copy. No match means the rule is new.
+- Don't pass `--no-embed`: it misses reworded rules.
 
 ## Fix by ownership
 
