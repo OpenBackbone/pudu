@@ -9,6 +9,7 @@ use crate::constant::{
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
@@ -51,6 +52,13 @@ struct SkillGlob {
 struct GlobGroup {
     literal_components: Vec<String>,
     glob_indices: Vec<usize>,
+}
+
+/// Literal path components after an excluded prefix, grouped into a trie.
+#[derive(Default)]
+struct GlobTailTrie {
+    group_index: Option<usize>,
+    children: BTreeMap<String, GlobTailTrie>,
 }
 
 /// Walk starts, each mapped to bases and the glob groups matched relative to them.
@@ -242,27 +250,36 @@ fn build_glob_start(base: &Path, literal_components: &[String]) -> PathBuf {
         .fold(base.to_path_buf(), |path, component| path.join(component))
 }
 
-fn build_excluded_prefix(literal_components: &[String], excludes: &[String]) -> Option<PathBuf> {
-    let excluded_index = literal_components
+fn find_excluded_component_index(
+    literal_components: &[String],
+    excludes: &[String],
+) -> Option<usize> {
+    literal_components
         .iter()
-        .position(|component| is_excluded_name(component, excludes))?;
-    Some(build_glob_start(
-        Path::new(""),
-        &literal_components[..=excluded_index],
-    ))
+        .position(|component| is_excluded_name(component, excludes))
 }
 
-/// Groups excluded-prefix globs by literal prefix and indexes them by the prefix
-/// through their first excluded component.
+fn insert_glob_tail(trie: &mut GlobTailTrie, components: &[String], group_index: usize) {
+    let mut node = trie;
+    for component in components {
+        node = node.children.entry(component.clone()).or_default();
+    }
+    node.group_index = Some(group_index);
+}
+
+/// Groups excluded-prefix globs by literal prefix and indexes their remaining
+/// literal tails by the prefix through the first excluded component.
 fn build_glob_groups(
     globs: &[SkillGlob],
     excludes: &[String],
-) -> (Vec<GlobGroup>, BTreeMap<PathBuf, Vec<usize>>) {
+) -> (Vec<GlobGroup>, BTreeMap<PathBuf, GlobTailTrie>) {
     let mut groups: Vec<GlobGroup> = Vec::new();
     let mut group_by_literal: BTreeMap<Vec<String>, usize> = BTreeMap::new();
-    let mut groups_by_prefix: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+    let mut tails_by_prefix: BTreeMap<PathBuf, GlobTailTrie> = BTreeMap::new();
     for (glob_index, glob) in globs.iter().enumerate() {
-        let Some(prefix) = build_excluded_prefix(&glob.literal_components, excludes) else {
+        let Some(excluded_index) =
+            find_excluded_component_index(&glob.literal_components, excludes)
+        else {
             continue;
         };
         let group_index = match group_by_literal.get(&glob.literal_components) {
@@ -270,26 +287,26 @@ fn build_glob_groups(
             None => {
                 let index = groups.len();
                 group_by_literal.insert(glob.literal_components.clone(), index);
+                let prefix =
+                    build_glob_start(Path::new(""), &glob.literal_components[..=excluded_index]);
+                insert_glob_tail(
+                    tails_by_prefix.entry(prefix).or_default(),
+                    &glob.literal_components[excluded_index + 1..],
+                    index,
+                );
                 groups.push(GlobGroup {
                     literal_components: glob.literal_components.clone(),
                     glob_indices: Vec::new(),
                 });
-                groups_by_prefix.entry(prefix).or_default().push(index);
                 index
             }
         };
         groups[group_index].glob_indices.push(glob_index);
     }
-    (groups, groups_by_prefix)
+    (groups, tails_by_prefix)
 }
 
-fn add_glob_start(
-    starts: &mut GlobStarts,
-    base: &Path,
-    group_index: usize,
-    literal_components: &[String],
-) {
-    let start = build_glob_start(base, literal_components);
+fn insert_glob_start(starts: &mut GlobStarts, start: PathBuf, base: &Path, group_index: usize) {
     starts
         .entry(start)
         .or_default()
@@ -298,47 +315,83 @@ fn add_glob_start(
         .insert(group_index);
 }
 
-/// Maps every distinct walk start to its bases and glob groups, deduplicating
-/// starts reached from base directories or recorded excluded directories.
+fn is_directory_inside_root(path: &Path, canonical_root: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    path.canonicalize()
+        .is_ok_and(|canonical| canonical.starts_with(canonical_root))
+}
+
+fn collect_existing_glob_starts(
+    starts: &mut GlobStarts,
+    base: &Path,
+    directory: &Path,
+    trie: &GlobTailTrie,
+    canonical_root: &Path,
+) {
+    if let Some(group_index) = trie.group_index {
+        insert_glob_start(starts, directory.to_path_buf(), base, group_index);
+    }
+    if trie.children.is_empty() {
+        return;
+    }
+    if trie.children.len() == 1
+        && let Some((component, child_trie)) = trie.children.iter().next()
+    {
+        let child_path = directory.join(component);
+        if is_directory_inside_root(&child_path, canonical_root) {
+            collect_existing_glob_starts(starts, base, &child_path, child_trie, canonical_root);
+        }
+        return;
+    }
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Some(child_trie) = trie.children.get(&file_name) else {
+            continue;
+        };
+        let child_path = entry.path();
+        if is_directory_inside_root(&child_path, canonical_root) {
+            collect_existing_glob_starts(starts, base, &child_path, child_trie, canonical_root);
+        }
+    }
+}
+
+/// Maps every distinct walk start to its bases and glob groups, probing only
+/// existing literal-tail directories under excluded directories.
 fn build_glob_starts(
     root: &Path,
+    canonical_root: &Path,
     base_directories: &BTreeSet<PathBuf>,
     excluded_directories: &BTreeSet<PathBuf>,
     groups: &[GlobGroup],
-    groups_by_prefix: &BTreeMap<PathBuf, Vec<usize>>,
+    tails_by_prefix: &BTreeMap<PathBuf, GlobTailTrie>,
 ) -> GlobStarts {
     let mut starts = GlobStarts::new();
     for (group_index, group) in groups.iter().enumerate() {
         for base in base_directories {
-            add_glob_start(&mut starts, base, group_index, &group.literal_components);
+            let start = build_glob_start(base, &group.literal_components);
+            insert_glob_start(&mut starts, start, base, group_index);
         }
     }
     for directory in excluded_directories {
-        let Ok(relative) = directory.strip_prefix(root) else {
-            continue;
-        };
-        let components: Vec<&OsStr> = relative
-            .components()
-            .map(|component| component.as_os_str())
-            .collect();
-        for suffix_start in (0..components.len()).rev() {
-            let suffix = components[suffix_start..]
-                .iter()
-                .fold(PathBuf::new(), |path, component| path.join(component));
-            let Some(group_indices) = groups_by_prefix.get(&suffix) else {
+        for base in directory.ancestors() {
+            if !base.starts_with(root) {
+                break;
+            }
+            let Ok(prefix) = directory.strip_prefix(base) else {
                 continue;
             };
-            let mut base = root.to_path_buf();
-            for component in &components[..suffix_start] {
-                base.push(component);
+            if let Some(trie) = tails_by_prefix.get(prefix) {
+                collect_existing_glob_starts(&mut starts, base, directory, trie, canonical_root);
             }
-            for &group_index in group_indices {
-                add_glob_start(
-                    &mut starts,
-                    &base,
-                    group_index,
-                    &groups[group_index].literal_components,
-                );
+            if base == root {
+                break;
             }
         }
     }
@@ -351,16 +404,16 @@ fn matches_glob_group(
     globs: &[SkillGlob],
     excludes: &[String],
 ) -> bool {
-    crosses_only_literal_excluded_directories(display, &group.literal_components, excludes)
-        && group
-            .glob_indices
-            .iter()
-            .any(|&glob_index| globs[glob_index].matcher.is_match(display))
+    group
+        .glob_indices
+        .iter()
+        .any(|&glob_index| matches_skill_glob(display, &globs[glob_index], excludes))
 }
 
-/// Walks each distinct literal-prefix start once, matching files against its
-/// attached glob groups; finding starts is O(E * D * log P) for excluded
-/// directories E, depth D and distinct excluded prefixes P.
+/// Walks each of the S distinct starts once and matches its files against the
+/// attached glob groups; planning starts costs O(B * G + E * D * log P + L + R)
+/// for B bases, G glob groups, E excluded directories at depth D, P excluded
+/// prefixes, L traversed literal-trie nodes and R listed directory entries.
 fn expand_skill_globs(
     root: &Path,
     base_directories: &BTreeSet<PathBuf>,
@@ -373,13 +426,14 @@ fn expand_skill_globs(
         path: root.to_path_buf(),
         message: error.to_string(),
     })?;
-    let (groups, groups_by_prefix) = build_glob_groups(globs, excludes);
+    let (groups, tails_by_prefix) = build_glob_groups(globs, excludes);
     let starts = build_glob_starts(
         root,
+        &canonical_root,
         base_directories,
         excluded_directories,
         &groups,
-        &groups_by_prefix,
+        &tails_by_prefix,
     );
     for (start, base_groups) in &starts {
         let Ok(canonical_start) = start.canonicalize() else {

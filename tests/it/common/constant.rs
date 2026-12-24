@@ -122,8 +122,8 @@ pub const EXCLUDED_GLOB_ROOT_ORPHAN_ID: &str = "root-skill";
 /// Display path of the orphan skill under the root's node_modules.
 pub const EXCLUDED_GLOB_ROOT_ORPHAN_PATH: &str = "node_modules/skills/root-skill/SKILL.md";
 
-/// Orphan skill id under a non-unit ancestor's node_modules.
-pub const EXCLUDED_GLOB_SUB_ORPHAN_ID: &str = "foo";
+/// Skill id under node_modules in excluded glob fixtures.
+pub const EXCLUDED_GLOB_FOO_SKILL_ID: &str = "foo";
 
 /// Display path of the orphan skill under a non-unit ancestor's node_modules.
 pub const EXCLUDED_GLOB_SUB_ORPHAN_PATH: &str = "sub/node_modules/skills/foo/SKILL.md";
@@ -145,9 +145,6 @@ pub const EXCLUDED_GLOB_OWNER_LITERAL_GLOB: &str = "sub/a/node_modules/skills/*/
 
 /// Broad glob that cannot cross the excluded directory.
 pub const EXCLUDED_GLOB_OWNER_BROAD_GLOB: &str = "**/SKILL.md";
-
-/// Skill id owned by the root unit in the excluded glob owner fixture.
-pub const EXCLUDED_GLOB_OWNER_SKILL_ID: &str = "foo";
 
 /// Display path of the skill owned by the root unit in the excluded glob owner fixture.
 pub const EXCLUDED_GLOB_OWNER_SKILL_PATH: &str = "sub/a/node_modules/skills/foo/SKILL.md";
