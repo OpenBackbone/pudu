@@ -197,6 +197,21 @@ pub const SYMLINK_LOOP_BACK: &str = "back";
 /// Glob following the symlink loop path.
 pub const SYMLINK_LOOP_GLOB: &str = "node_modules/link/back/*/SKILL.md";
 
+/// Directory holding symlinked skill files under an excluded prefix in tests.
+pub const SYMLINK_LITERAL_SKILL_DIRECTORY: &str = "linked-skill";
+
+/// Fully literal glob naming a symlinked SKILL.md under an excluded prefix.
+pub const SYMLINK_LITERAL_SKILL_GLOB: &str = "node_modules/skills/linked-skill/SKILL.md";
+
+/// Target filename for a SKILL.md symlink in literal glob tests.
+pub const SYMLINK_LITERAL_SKILL_TARGET: &str = "actual.md";
+
+/// Fully literal glob naming a non-skill symlink to SKILL.md in tests.
+pub const SYMLINK_LITERAL_NON_SKILL_GLOB: &str = "node_modules/skills/linked-skill/README.md";
+
+/// Non-skill filename symlinked to SKILL.md in literal glob tests.
+pub const SYMLINK_LITERAL_NON_SKILL_FILE: &str = "README.md";
+
 /// Fixture tree with overlapping globs and one root unit.
 pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";
 

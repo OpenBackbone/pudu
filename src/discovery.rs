@@ -131,6 +131,10 @@ where
         })
 }
 
+fn is_skill_file_name(file_name: &OsStr) -> bool {
+    file_name == OsStr::new(SKILL_FILE_NAME)
+}
+
 fn collect_walked_files(
     root: &Path,
     excludes: &[String],
@@ -150,7 +154,7 @@ fn collect_walked_files(
         {
             agents_directories.insert(parent.to_path_buf(), display);
         }
-        if file_name == OsStr::new(SKILL_FILE_NAME) {
+        if is_skill_file_name(file_name) {
             skill_files.insert(path);
         }
     }
@@ -474,12 +478,6 @@ fn expand_skill_globs(
         }
         for path in walk_files(&canonical_start, excludes, |_| {}) {
             let path = path?;
-            let Some(file_name) = path.file_name() else {
-                continue;
-            };
-            if file_name != OsStr::new(SKILL_FILE_NAME) {
-                continue;
-            }
             let Ok(relative) = path.strip_prefix(&canonical_start) else {
                 continue;
             };
@@ -488,6 +486,12 @@ fn expand_skill_globs(
             } else {
                 start.join(relative)
             };
+            let Some(file_name) = mapped_path.file_name() else {
+                continue;
+            };
+            if !is_skill_file_name(file_name) {
+                continue;
+            }
             let matched = base_groups.iter().any(|(base, group_indices)| {
                 let Some(display) = build_display_path(base, &mapped_path) else {
                     return false;

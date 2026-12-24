@@ -19,8 +19,11 @@ use crate::common::constant::{
     MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND,
     MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_SKILLS_GLOB,
     SKILL_SOURCE, SKILLS_GLOB_EMPTY_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST, SYMLINK_ESCAPE_DIRECTORY,
-    SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID, SYMLINK_LOOP_BACK,
-    SYMLINK_LOOP_GLOB, SYMLINK_LOOP_LINK, SYMLINK_ROOT_DIRECTORY, SYMLINK_SKILL_DIRECTORY,
+    SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
+    SYMLINK_LITERAL_NON_SKILL_FILE, SYMLINK_LITERAL_NON_SKILL_GLOB,
+    SYMLINK_LITERAL_SKILL_DIRECTORY, SYMLINK_LITERAL_SKILL_GLOB, SYMLINK_LITERAL_SKILL_TARGET,
+    SYMLINK_LOOP_BACK, SYMLINK_LOOP_GLOB, SYMLINK_LOOP_LINK, SYMLINK_ROOT_DIRECTORY,
+    SYMLINK_SKILL_DIRECTORY,
 };
 use pudu::config::{Config, SkillGlobs};
 use pudu::constant::{
@@ -353,6 +356,60 @@ fn glob_start_symlink_loop_outside_root_is_skipped() {
     symlink(&outside, excluded_directory.join(SYMLINK_LOOP_LINK)).expect("create outside symlink");
     symlink(&root, outside.join(SYMLINK_LOOP_BACK)).expect("create back symlink");
     let config = build_config_with_globs(&[SYMLINK_LOOP_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert!(scope.units[0].skills.is_empty());
+    assert!(scope.orphans.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn literal_glob_discovers_skill_symlink_with_other_target_name() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let skill_directory = root
+        .join(SYMLINK_ESCAPE_DIRECTORY)
+        .join(SYMLINK_SKILL_DIRECTORY)
+        .join(SYMLINK_LITERAL_SKILL_DIRECTORY);
+    fs::create_dir_all(&skill_directory).expect("create skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    let actual_skill = skill_directory.join(SYMLINK_LITERAL_SKILL_TARGET);
+    fs::write(&actual_skill, SKILL_SOURCE).expect("write target skill");
+    symlink(&actual_skill, skill_directory.join(SKILL_FILE_NAME)).expect("create skill symlink");
+    let config = build_config_with_globs(&[SYMLINK_LITERAL_SKILL_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    let skills: Vec<(&str, &str)> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        skills,
+        vec![(SYMLINK_LITERAL_SKILL_DIRECTORY, SYMLINK_LITERAL_SKILL_GLOB)]
+    );
+    assert!(scope.orphans.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn literal_glob_ignores_non_skill_symlink_to_skill_file() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let skill_directory = root
+        .join(SYMLINK_ESCAPE_DIRECTORY)
+        .join(SYMLINK_SKILL_DIRECTORY)
+        .join(SYMLINK_LITERAL_SKILL_DIRECTORY);
+    fs::create_dir_all(&skill_directory).expect("create skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    let skill_file = skill_directory.join(SKILL_FILE_NAME);
+    fs::write(&skill_file, SKILL_SOURCE).expect("write skill");
+    symlink(
+        &skill_file,
+        skill_directory.join(SYMLINK_LITERAL_NON_SKILL_FILE),
+    )
+    .expect("create non-skill symlink");
+    let config = build_config_with_globs(&[SYMLINK_LITERAL_NON_SKILL_GLOB]);
     let scope = discover(&root, &config).expect("discover");
     assert_eq!(scope.units.len(), 1);
     assert!(scope.units[0].skills.is_empty());
