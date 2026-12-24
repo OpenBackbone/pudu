@@ -332,7 +332,7 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
 }
 
 /// Reports skill ids that appear in more than one discovered skill directory.
-#[allow(dead_code, reason = "stub for the duplicate-skill-id check")]
+#[expect(dead_code, reason = "stub for the duplicate-skill-id check")]
 fn find_duplicate_skill_ids(_scope: &Scope) -> Vec<Finding> {
     todo!()
 }

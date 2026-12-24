@@ -28,8 +28,7 @@ pub const DEFAULT_SKILLS_GLOB: &str = ".opencode/skills/*/SKILL.md";
 pub const EMPTY_SKILLS_GLOBS_MESSAGE: &str = "skills_glob must contain at least one glob pattern";
 
 /// Error message for a `skills_glob` list with more than one glob pattern.
-pub const MULTIPLE_SKILLS_GLOBS_MESSAGE: &str =
-    "skills_glob contains more than one glob pattern; multiple skill directories are not supported yet";
+pub const MULTIPLE_SKILLS_GLOBS_MESSAGE: &str = "skills_glob contains more than one glob pattern; multiple skill directories are not supported yet";
 
 /// Directory names skipped during discovery unless configured otherwise.
 pub const DEFAULT_EXCLUDES: &[&str] = &[".git", ".worktrees", "node_modules", "target"];

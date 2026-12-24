@@ -1,10 +1,9 @@
 //! Finds AGENTS.md units and the skills they own.
 
 use crate::Error;
-use crate::config::Config;
+use crate::config::{Config, build_config_error};
 use crate::constant::{
-    AGENTS_FILE_NAME, CONFIG_FILE_NAME, EMPTY_SKILLS_GLOBS_MESSAGE, MULTIPLE_SKILLS_GLOBS_MESSAGE,
-    PATH_SEPARATOR, ROOT_DISPLAY, SKILL_FILE_NAME,
+    AGENTS_FILE_NAME, CONFIG_FILE_NAME, PATH_SEPARATOR, ROOT_DISPLAY, SKILL_FILE_NAME,
 };
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::BTreeMap;
@@ -94,22 +93,10 @@ fn find_owner_directory(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -
 
 /// Walks the root and maps each skill to the unit at the same level.
 pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
-    let globs = config.skills_glob.get_globs();
-    let glob = match globs {
-        [] => {
-            return Err(Error::Config {
-                path: PathBuf::from(CONFIG_FILE_NAME),
-                message: EMPTY_SKILLS_GLOBS_MESSAGE.to_string(),
-            });
-        }
-        [glob] => glob.as_str(),
-        _ => {
-            return Err(Error::Config {
-                path: PathBuf::from(CONFIG_FILE_NAME),
-                message: MULTIPLE_SKILLS_GLOBS_MESSAGE.to_string(),
-            });
-        }
-    };
+    let glob = config
+        .skills_glob
+        .get_single_glob()
+        .map_err(|message| build_config_error(PathBuf::from(CONFIG_FILE_NAME), message))?;
     let matcher = build_matcher(glob)?;
     let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut skill_files: Vec<PathBuf> = Vec::new();

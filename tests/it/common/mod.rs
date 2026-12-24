@@ -4,7 +4,12 @@ pub mod constant;
 pub mod embedding;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Builds an absolute path from a fixture path relative to the crate root.
+pub fn build_fixture_path(relative: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
+}
 
 /// Copies a fixture tree recursively into a destination directory.
 pub fn copy_tree(source: &Path, destination: &Path) {

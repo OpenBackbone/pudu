@@ -4,7 +4,8 @@ use crate::Error;
 use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
     DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_QUERY_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
-    DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
+    DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE,
+    MULTIPLE_SKILLS_GLOBS_MESSAGE,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,18 @@ impl SkillGlobs {
         match self {
             Self::Single(glob) => std::slice::from_ref(glob),
             Self::Multiple(globs) => globs,
+        }
+    }
+
+    /// Returns the only glob pattern, or the reason the list cannot be used yet.
+    pub fn get_single_glob(&self) -> Result<&str, &'static str> {
+        match self {
+            Self::Single(glob) => Ok(glob.as_str()),
+            Self::Multiple(globs) => match globs.as_slice() {
+                [] => Err(EMPTY_SKILLS_GLOBS_MESSAGE),
+                [glob] => Ok(glob.as_str()),
+                _ => Err(MULTIPLE_SKILLS_GLOBS_MESSAGE),
+            },
         }
     }
 }
@@ -115,24 +128,33 @@ pub fn load(root: &Path, explicit: Option<&Path>) -> Result<Config, Error> {
     }
 }
 
+/// Builds a configuration error for `message` about the config at `path`.
+pub(crate) fn build_config_error(path: PathBuf, message: &str) -> Error {
+    Error::Config {
+        path,
+        message: message.to_string(),
+    }
+}
+
 /// Reads and parses a configuration file.
 pub fn read(path: &Path) -> Result<Config, Error> {
     let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })?;
-    toml::from_str(&text).map_err(|error| Error::Config {
-        path: path.to_path_buf(),
-        message: error.to_string(),
-    })
+    let config: Config = toml::from_str(&text)
+        .map_err(|error| build_config_error(path.to_path_buf(), &error.to_string()))?;
+    config
+        .skills_glob
+        .get_single_glob()
+        .map_err(|message| build_config_error(path.to_path_buf(), message))?;
+    Ok(config)
 }
 
 /// Serialises a configuration as pretty TOML.
 pub fn build_toml(config: &Config) -> Result<String, Error> {
-    toml::to_string_pretty(config).map_err(|error| Error::Config {
-        path: PathBuf::from(CONFIG_FILE_NAME),
-        message: error.to_string(),
-    })
+    toml::to_string_pretty(config)
+        .map_err(|error| build_config_error(PathBuf::from(CONFIG_FILE_NAME), &error.to_string()))
 }
 
 /// Writes a configuration file, refusing to replace one unless forced.

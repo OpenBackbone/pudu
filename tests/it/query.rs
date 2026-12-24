@@ -1,5 +1,6 @@
 //! Tests for querying existing rule blocks through the library and CLI.
 
+use crate::common::build_fixture_path;
 use crate::common::constant::{
     ABOVE_THRESHOLD_VECTOR, BELOW_THRESHOLD_VECTOR, CONFIG_QUERY_THRESHOLD, COSINE_TOLERANCE,
     EMBEDDING_OTHER_BLOCK, EMBEDDING_QUERY, EMBEDDING_SHARED_BLOCK, EMPTY_PUNCTUATION_QUERY,
@@ -30,12 +31,7 @@ use pudu::constant::{
 };
 use pudu::markdown::normalize_text;
 use pudu::query::{MatchKind, QueryMatch, QueryResult, search};
-use std::path::{Path, PathBuf};
 use std::process::Command;
-
-fn build_fixture_path(relative: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
-}
 
 fn build_query_embedding_key(query: &str) -> String {
     format!("{BGE_QUERY_PREFIX}{}", normalize_text(query))

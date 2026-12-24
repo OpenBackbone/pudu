@@ -1,18 +1,17 @@
 //! Tests for configuration defaults and parsing.
 
+use crate::common::build_fixture_path;
 use crate::common::constant::{
-    FIXTURE_TREE_PATH, PARTIAL_CONFIG_TOML, SKILLS_GLOB_EMPTY_CONFIG_TOML,
-    SKILLS_GLOB_LIST_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST, SKILLS_GLOB_LIST_SECOND,
-    UNKNOWN_FIELD_CONFIG_TOML,
+    PARTIAL_CONFIG_TOML, SKILLS_GLOB_LIST_CONFIG_PATH, SKILLS_GLOB_LIST_CONFIG_TOML,
+    SKILLS_GLOB_LIST_FIRST, UNKNOWN_FIELD_CONFIG_TOML,
 };
-use pudu::config::{Config, Thresholds, build_toml};
+use pudu::Error;
+use pudu::config::{Config, Thresholds, build_toml, read};
 use pudu::constant::{
     DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_NEAR_DUPLICATE_THRESHOLD,
-    DEFAULT_REPEATED_IN_FILE_THRESHOLD, DEFAULT_SKILL_SKILL_THRESHOLD,
-    EMPTY_SKILLS_GLOBS_MESSAGE, MULTIPLE_SKILLS_GLOBS_MESSAGE,
+    DEFAULT_REPEATED_IN_FILE_THRESHOLD, DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
+    MULTIPLE_SKILLS_GLOBS_MESSAGE,
 };
-use pudu::discovery::discover;
-use std::path::Path;
 
 #[test]
 fn threshold_defaults_cover_every_check() {
@@ -55,21 +54,20 @@ fn skills_glob_list_parses() {
         .iter()
         .map(String::as_str)
         .collect();
-    assert_eq!(globs, vec![SKILLS_GLOB_LIST_FIRST, SKILLS_GLOB_LIST_SECOND]);
+    assert_eq!(globs, vec![SKILLS_GLOB_LIST_FIRST, DEFAULT_SKILLS_GLOB]);
 }
 
 #[test]
-fn empty_skills_glob_list_is_rejected_by_discovery() {
-    let config: Config = toml::from_str(SKILLS_GLOB_EMPTY_CONFIG_TOML).expect("parse");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
-    let error = discover(&root, &config).expect_err("empty skills_glob list must fail");
-    assert!(error.to_string().contains(EMPTY_SKILLS_GLOBS_MESSAGE));
-}
-
-#[test]
-fn multi_glob_skills_glob_list_is_rejected_by_discovery() {
-    let config: Config = toml::from_str(SKILLS_GLOB_LIST_CONFIG_TOML).expect("parse");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
-    let error = discover(&root, &config).expect_err("multiple skills_glob entries must fail");
-    assert!(error.to_string().contains(MULTIPLE_SKILLS_GLOBS_MESSAGE));
+fn read_reports_config_path_for_multi_glob_list() {
+    let path = build_fixture_path(SKILLS_GLOB_LIST_CONFIG_PATH);
+    let error = read(&path).expect_err("multiple skill globs must fail");
+    let Error::Config {
+        path: error_path,
+        message,
+    } = error
+    else {
+        panic!("expected config error");
+    };
+    assert_eq!(error_path, path);
+    assert_eq!(message, MULTIPLE_SKILLS_GLOBS_MESSAGE);
 }
