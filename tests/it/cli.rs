@@ -1,5 +1,6 @@
 //! End-to-end checks of the CLI against the fixture tree.
 
+use crate::common::build_fixture_path;
 use crate::common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, CHECK_LONG_TEXT_PATH,
     DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, LONG_TEXT_BLOCK,
@@ -35,7 +36,7 @@ fn write_file(root: &Path, relative: &str, contents: &str) {
 
 fn fixture_tree() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("temp dir");
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE_TREE_PATH);
+    let fixture = build_fixture_path(FIXTURE_TREE_PATH);
     crate::common::copy_tree(&fixture, directory.path());
     directory
 }
@@ -292,7 +293,7 @@ fn text_groups_skill_name_mentions_under_one_header_with_match_ids() {
 
 #[test]
 fn long_text_is_printed_in_full_in_text_and_json_output() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(CHECK_LONG_TEXT_PATH);
+    let fixture = build_fixture_path(CHECK_LONG_TEXT_PATH);
     let json = binary()
         .arg(&fixture)
         .args(["--no-embed", "--format", "json"])
@@ -411,7 +412,7 @@ fn scope_and_error_prefix_are_colored_with_always() {
         .expect("run colored scope");
     assert!(String::from_utf8_lossy(&scope.stdout).contains('\u{1b}'));
 
-    let unknown_config = Path::new(env!("CARGO_MANIFEST_DIR")).join(UNKNOWN_FIELD_CONFIG_PATH);
+    let unknown_config = build_fixture_path(UNKNOWN_FIELD_CONFIG_PATH);
     let failed = binary()
         .arg(directory.path())
         .args(["--no-embed", "--color", "always", "--config"])

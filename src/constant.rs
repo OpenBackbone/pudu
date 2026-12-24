@@ -24,6 +24,12 @@ pub const SKILL_FILE_NAME: &str = "SKILL.md";
 /// component is the skill id.
 pub const DEFAULT_SKILLS_GLOB: &str = ".opencode/skills/*/SKILL.md";
 
+/// Error message for a `skills_glob` list with no glob patterns.
+pub const EMPTY_SKILLS_GLOBS_MESSAGE: &str = "skills_glob must contain at least one glob pattern";
+
+/// Error message for a `skills_glob` list with more than one glob pattern.
+pub const MULTIPLE_SKILLS_GLOBS_MESSAGE: &str = "skills_glob contains more than one glob pattern; multiple skill directories are not supported yet";
+
 /// Directory names skipped during discovery unless configured otherwise.
 pub const DEFAULT_EXCLUDES: &[&str] = &[".git", ".worktrees", "node_modules", "target"];
 
@@ -99,6 +105,9 @@ pub const RULE_DUPLICATE: &str = "duplicate";
 
 /// Rule id for an AGENTS.md that names one of its own skills.
 pub const RULE_NAMES_OWN_SKILL: &str = "names-own-skill";
+
+/// Rule id for a skill id that appears in more than one skill directory.
+pub const RULE_DUPLICATE_SKILL_ID: &str = "duplicate-skill-id";
 
 /// Rule id for similar skill blocks.
 pub const RULE_REPEATED_IN_SKILLS: &str = "repeated-in-skills";

@@ -1,5 +1,6 @@
 //! Tests for the lexical and semantic embedding checks through fixtures.
 
+use crate::common::build_fixture_path;
 use crate::common::constant::{
     CARRIER_PREFIX_BLOCK, CHECK_HYPHENATED_SKILL_ID, CHECK_LONG_TEXT_PATH,
     CHECK_NEAR_DUPLICATE_CHANGED_WORD_PATH, CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH,
@@ -28,11 +29,6 @@ use pudu::constant::{
 use pudu::embedding::Embed;
 use pudu::markdown::normalize_text;
 use pudu::report::{Finding, Severity, build_pair_id};
-use std::path::{Path, PathBuf};
-
-fn build_fixture_path(relative: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
-}
 
 fn analyze_fixture(relative: &str) -> Analysis {
     analyze(&build_fixture_path(relative), &Config::default(), None).expect("analyze fixture")
