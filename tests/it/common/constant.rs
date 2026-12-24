@@ -26,6 +26,60 @@ pub const SKILLS_GLOB_LIST_FIRST: &str = "playbook/skills/*/SKILL.md";
 pub const SKILLS_GLOB_EMPTY_CONFIG_TOML: &str =
     include_str!("../../data/config/skills_glob_empty.toml");
 
+/// Path of the configuration fixture with an empty skill glob list.
+pub const SKILLS_GLOB_EMPTY_CONFIG_PATH: &str = "tests/data/config/skills_glob_empty.toml";
+
+/// First glob in multi-glob discovery tests.
+pub const MULTI_GLOB_FIRST: &str = "first/skills/*/SKILL.md";
+
+/// Second glob in multi-glob discovery tests.
+pub const MULTI_GLOB_SECOND: &str = "second/skills/*/SKILL.md";
+
+/// First skill id discovered by the multi-glob fixture.
+pub const MULTI_GLOB_FIRST_SKILL_ID: &str = "alpha";
+
+/// Second skill id discovered by the multi-glob fixture.
+pub const MULTI_GLOB_SECOND_SKILL_ID: &str = "beta";
+
+/// Path of the first skill discovered by the multi-glob fixture.
+pub const MULTI_GLOB_FIRST_SKILL_PATH: &str = "first/skills/alpha/SKILL.md";
+
+/// Path of the second skill discovered by the multi-glob fixture.
+pub const MULTI_GLOB_SECOND_SKILL_PATH: &str = "second/skills/beta/SKILL.md";
+
+/// Fixture tree with skills under two separate directories.
+pub const CHECK_MULTI_GLOB_PATH: &str = "tests/data/check/multi_glob";
+
+/// Fixture tree with the same skill id under two directories.
+pub const CHECK_DUPLICATE_SKILL_ID_PATH: &str = "tests/data/check/duplicate_skill_id";
+
+/// Skill id duplicated by the duplicate-skill-id fixture.
+pub const DUPLICATE_SKILL_ID: &str = "shared";
+
+/// Path of the first skill with the duplicated id.
+pub const DUPLICATE_SKILL_FIRST_PATH: &str = "first/skills/shared/SKILL.md";
+
+/// Path of the second skill with the duplicated id.
+pub const DUPLICATE_SKILL_SECOND_PATH: &str = "second/skills/shared/SKILL.md";
+
+/// Fixture tree with skill globs pointing into an excluded directory.
+pub const CHECK_EXCLUDED_SKILL_GLOB_PATH: &str = "tests/data/check/excluded_skill_glob";
+
+/// Playbook glob in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_PLAYBOOK: &str = "playbook/skills/*/SKILL.md";
+
+/// Pudu glob in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_PUDU: &str = "apps/pudu/skills/*/SKILL.md";
+
+/// Otti glob in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_OTTI: &str = "apps/otti/skills/*/SKILL.md";
+
+/// Excluded directory name in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_DIRECTORY: &str = "apps";
+
+/// Skill ids discovered in the excluded skill glob fixture, in display order.
+pub const EXCLUDED_SKILL_GLOB_IDS: &[&str] = &["guide", "otti", "pudu"];
+
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
 

@@ -5,7 +5,6 @@ use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
     DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_QUERY_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE,
-    MULTIPLE_SKILLS_GLOBS_MESSAGE,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -21,15 +20,12 @@ pub enum SkillGlobs {
 }
 
 impl SkillGlobs {
-    /// Returns the only glob pattern, or the reason the list cannot be used yet.
-    pub fn get_single_glob(&self) -> Result<&str, &'static str> {
+    /// Returns every configured glob pattern, or the reason the list is empty.
+    pub(crate) fn get_globs(&self) -> Result<Vec<&str>, &'static str> {
         match self {
-            Self::Single(glob) => Ok(glob.as_str()),
-            Self::Multiple(globs) => match globs.as_slice() {
-                [] => Err(EMPTY_SKILLS_GLOBS_MESSAGE),
-                [glob] => Ok(glob.as_str()),
-                _ => Err(MULTIPLE_SKILLS_GLOBS_MESSAGE),
-            },
+            Self::Single(glob) => Ok(vec![glob.as_str()]),
+            Self::Multiple(globs) if globs.is_empty() => Err(EMPTY_SKILLS_GLOBS_MESSAGE),
+            Self::Multiple(globs) => Ok(globs.iter().map(String::as_str).collect()),
         }
     }
 }
@@ -138,7 +134,7 @@ pub fn read(path: &Path) -> Result<Config, Error> {
         .map_err(|error| build_config_error(path.to_path_buf(), &error.to_string()))?;
     config
         .skills_glob
-        .get_single_glob()
+        .get_globs()
         .map_err(|message| build_config_error(path.to_path_buf(), message))?;
     Ok(config)
 }

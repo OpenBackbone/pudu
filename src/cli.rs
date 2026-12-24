@@ -81,6 +81,9 @@ enum Command {
         /// Directory to inspect; defaults to the current directory.
         #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
         path: PathBuf,
+        /// Configuration file; defaults to PATH/pudu.toml when present.
+        #[arg(long)]
+        config: Option<PathBuf>,
     },
     /// Write the default pudu.toml.
     Init {
@@ -182,8 +185,12 @@ fn print_report(
     None
 }
 
-fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {
-    let config = config::load(path, None)?;
+fn run_scope(
+    path: &Path,
+    explicit_config: Option<&Path>,
+    painter: &Painter,
+) -> Result<u8, crate::Error> {
+    let config = config::load(path, explicit_config)?;
     let scope = discover(path, &config)?;
     print_scope(&scope, painter);
     Ok(EXIT_OK)
@@ -224,7 +231,7 @@ pub fn run(cli: Cli) -> ExitCode {
     let errors = Painter::for_stderr(cli.color);
     let result = match cli.command {
         Some(Command::Check(args)) => run_check(&args, &output, &errors),
-        Some(Command::Scope { path }) => run_scope(&path, &output),
+        Some(Command::Scope { path, config }) => run_scope(&path, config.as_deref(), &output),
         Some(Command::Init { path, force }) => run_init(&path, force, &output),
         Some(Command::Allow { id, reason, path }) => run_allow(&path, &id, &reason, &output),
         None => run_check(&cli.check, &output, &errors),

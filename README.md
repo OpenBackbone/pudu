@@ -63,7 +63,7 @@ error  names-own-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1 
 | --- | --- | --- | --- | --- |
 | `duplicate` | the same text in two places | any block to any block | exact match after normalising | error |
 | `names-own-skill` | an `AGENTS.md` that names its own skill | a unit's `AGENTS.md` to its own skill ids | lexical | error |
-| `duplicate-skill-id` | a skill id that appears in more than one skill directory (planned) | discovered skills across skill directories | exact skill id match | error |
+| `duplicate-skill-id` | a skill id that appears in more than one skill directory | discovered skills across skill directories | exact skill id match | error |
 | `repeated-sentence` | a sentence repeated in another block | any pair of non-code blocks | a sentence of at least `min_words` words contained as a phrase in the other block's normalised text; equal blocks and sibling sections of one document are skipped | warning |
 | `near-duplicate` | blocks that are nearly the same | any pair of non-code blocks | 8-word shingle Jaccard ≥ 0.60; blocks under 8 words, equal blocks and sibling sections are skipped | warning |
 | `repeated-in-skills` | two skills saying the same thing | skills to skills | cosine similarity ≥ 0.90 | warning |
@@ -175,6 +175,12 @@ reason = "why the pair is accepted"
 ```
 
 The existing `skill_skill` and `agents_skill` keys keep their names.
+
+`skills_glob` takes one glob string or a list of globs, for example
+`skills_glob = ["playbook/skills/*/SKILL.md", "apps/pudu/skills/*/SKILL.md"]`.
+Every glob is matched relative to each unit directory. Directories in `exclude`
+are skipped during discovery, but a skill file matched by a `skills_glob` pattern
+is still found when its directory is excluded.
 
 Each finding prints an `id`. When a semantic match (`repeated-in-skills`,
 `agents-restates-skill`, `repeated-in-file`) is intended, accept it with

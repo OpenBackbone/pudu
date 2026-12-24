@@ -1,30 +1,32 @@
 //! Tests for the lexical and semantic embedding checks through fixtures.
 
+use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    CARRIER_PREFIX_BLOCK, CHECK_HYPHENATED_SKILL_ID, CHECK_LONG_TEXT_PATH,
-    CHECK_NEAR_DUPLICATE_CHANGED_WORD_PATH, CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH,
-    CHECK_NEAR_DUPLICATE_EQUAL_PATH, CHECK_NEAR_DUPLICATE_SHORT_PATH,
-    CHECK_NEAR_DUPLICATE_SIBLING_PATH, CHECK_PARAGRAPH_COLLECTION_PATH,
-    CHECK_REPEATED_SENTENCE_BELOW_MIN_WORDS_PATH, CHECK_REPEATED_SENTENCE_CARRIER_PATH,
-    CHECK_REPEATED_SENTENCE_EQUAL_PATH, CHECK_REPEATED_SENTENCE_INLINE_CODE_PATH,
-    CHECK_REPEATED_SENTENCE_PAIR_PATH, CHECK_SIBLING_HEADINGS_EMPTY_EMPTY_PATH,
-    CHECK_SIBLING_HEADINGS_EMPTY_GUIDE_PATH, CHECK_SIBLING_HEADINGS_PARENT_CHILD_PATH,
-    CHECK_SIBLING_HEADINGS_SAME_LEAF_PATH, CHECK_SIBLING_HEADINGS_SIBLING_PATH,
-    CHECK_SINGLE_WORD_PATH, CHECK_SINGLE_WORD_SKILL_ID, CHECK_SKILL_PHRASE_MENTION_PATH,
-    CHECK_SKILL_PHRASE_NON_MENTION_PATH, DOCUMENT_ONE_PATH, DOCUMENT_TWO_PATH,
-    INLINE_CODE_SECOND_BLOCK, INLINE_CODE_SENTENCE, LONG_TEXT_BLOCK, NEAR_DUPLICATE_BLOCK,
-    NEAR_DUPLICATE_CHANGED_BLOCK, PARAGRAPH_CODE_NORMALIZED, PARAGRAPH_SKILL_NORMALIZED,
-    PARAGRAPH_TABLE_ROW_NORMALIZED, REPEATED_SENTENCE, REPEATED_SENTENCE_NORMALIZED,
-    REPEATED_SENTENCE_OTHER_BLOCK,
+    CARRIER_PREFIX_BLOCK, CHECK_DUPLICATE_SKILL_ID_PATH, CHECK_HYPHENATED_SKILL_ID,
+    CHECK_LONG_TEXT_PATH, CHECK_MULTI_GLOB_PATH, CHECK_NEAR_DUPLICATE_CHANGED_WORD_PATH,
+    CHECK_NEAR_DUPLICATE_CROSS_DOCUMENT_SIBLINGS_PATH, CHECK_NEAR_DUPLICATE_EQUAL_PATH,
+    CHECK_NEAR_DUPLICATE_SHORT_PATH, CHECK_NEAR_DUPLICATE_SIBLING_PATH,
+    CHECK_PARAGRAPH_COLLECTION_PATH, CHECK_REPEATED_SENTENCE_BELOW_MIN_WORDS_PATH,
+    CHECK_REPEATED_SENTENCE_CARRIER_PATH, CHECK_REPEATED_SENTENCE_EQUAL_PATH,
+    CHECK_REPEATED_SENTENCE_INLINE_CODE_PATH, CHECK_REPEATED_SENTENCE_PAIR_PATH,
+    CHECK_SIBLING_HEADINGS_EMPTY_EMPTY_PATH, CHECK_SIBLING_HEADINGS_EMPTY_GUIDE_PATH,
+    CHECK_SIBLING_HEADINGS_PARENT_CHILD_PATH, CHECK_SIBLING_HEADINGS_SAME_LEAF_PATH,
+    CHECK_SIBLING_HEADINGS_SIBLING_PATH, CHECK_SINGLE_WORD_PATH, CHECK_SINGLE_WORD_SKILL_ID,
+    CHECK_SKILL_PHRASE_MENTION_PATH, CHECK_SKILL_PHRASE_NON_MENTION_PATH, DOCUMENT_ONE_PATH,
+    DOCUMENT_TWO_PATH, DUPLICATE_SKILL_FIRST_PATH, DUPLICATE_SKILL_ID, DUPLICATE_SKILL_SECOND_PATH,
+    INLINE_CODE_SECOND_BLOCK, INLINE_CODE_SENTENCE, LONG_TEXT_BLOCK, MULTI_GLOB_FIRST,
+    MULTI_GLOB_SECOND, NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK,
+    PARAGRAPH_CODE_NORMALIZED, PARAGRAPH_SKILL_NORMALIZED, PARAGRAPH_TABLE_ROW_NORMALIZED,
+    REPEATED_SENTENCE, REPEATED_SENTENCE_NORMALIZED, REPEATED_SENTENCE_OTHER_BLOCK,
 };
 use crate::common::embedding::FixedEmbedder;
 use pudu::check::{Analysis, analyze};
 use pudu::config::Config;
 use pudu::constant::{
-    AGENTS_FILE_NAME, BACKTICK, DEFAULT_NEAR_DUPLICATE_THRESHOLD, NAMES_SKILL_LABEL,
-    RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE,
-    RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE, SPACE,
+    AGENTS_FILE_NAME, BACKTICK, DEFAULT_NEAR_DUPLICATE_THRESHOLD, FIRST_LINE, NAMES_SKILL_LABEL,
+    RULE_AGENTS_RESTATES_SKILL, RULE_DUPLICATE, RULE_DUPLICATE_SKILL_ID, RULE_NAMES_OWN_SKILL,
+    RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE, RULE_REPEATED_SENTENCE, SPACE,
 };
 use pudu::embedding::Embed;
 use pudu::markdown::normalize_text;
@@ -41,6 +43,10 @@ fn analyze_fixture_with_embedder(relative: &str, embedder: &mut dyn Embed) -> An
         Some(embedder),
     )
     .expect("analyze fixture")
+}
+
+fn analyze_fixture_with_config(relative: &str, config: &Config) -> Analysis {
+    analyze(&build_fixture_path(relative), config, None).expect("analyze fixture")
 }
 
 fn get_findings_for_rule<'a>(findings: &'a [Finding], rule: &str) -> Vec<&'a Finding> {
@@ -239,6 +245,35 @@ fn near_duplicate_matches_across_documents_under_sibling_headings() {
     assert_eq!(
         get_findings_for_rule(&analysis.findings, RULE_NEAR_DUPLICATE).len(),
         1
+    );
+}
+
+#[test]
+fn multi_glob_fixture_has_no_duplicate_skill_ids() {
+    let config = build_config_with_globs(&[MULTI_GLOB_FIRST, MULTI_GLOB_SECOND]);
+    let analysis = analyze_fixture_with_config(CHECK_MULTI_GLOB_PATH, &config);
+    assert_eq!(analysis.scope.units[0].skills.len(), 2);
+    assert!(get_findings_for_rule(&analysis.findings, RULE_DUPLICATE_SKILL_ID).is_empty());
+}
+
+#[test]
+fn duplicate_skill_id_reports_one_error_at_first_line() {
+    let config = build_config_with_globs(&[MULTI_GLOB_FIRST, MULTI_GLOB_SECOND]);
+    let analysis = analyze_fixture_with_config(CHECK_DUPLICATE_SKILL_ID_PATH, &config);
+    let findings = get_findings_for_rule(&analysis.findings, RULE_DUPLICATE_SKILL_ID);
+    assert_eq!(findings.len(), 1);
+    let finding = findings[0];
+    assert_eq!(finding.severity, Severity::Error);
+    assert_eq!(finding.score, None);
+    assert_eq!(finding.left.path, DUPLICATE_SKILL_FIRST_PATH);
+    assert_eq!(finding.left.line, FIRST_LINE);
+    assert_eq!(finding.right.path, DUPLICATE_SKILL_SECOND_PATH);
+    assert_eq!(finding.right.line, FIRST_LINE);
+    assert_eq!(finding.left_text, DUPLICATE_SKILL_ID);
+    assert_eq!(finding.right_text, DUPLICATE_SKILL_ID);
+    assert_eq!(
+        finding.id,
+        build_pair_id(DUPLICATE_SKILL_ID, DUPLICATE_SKILL_ID)
     );
 }
 

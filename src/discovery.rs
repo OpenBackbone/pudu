@@ -3,10 +3,11 @@
 use crate::Error;
 use crate::config::{Config, build_config_error};
 use crate::constant::{
-    AGENTS_FILE_NAME, CONFIG_FILE_NAME, PATH_SEPARATOR, ROOT_DISPLAY, SKILL_FILE_NAME,
+    AGENTS_FILE_NAME, CONFIG_FILE_NAME, GLOB_SPECIAL_CHARACTERS, PATH_SEPARATOR, ROOT_DISPLAY,
+    SKILL_FILE_NAME,
 };
 use globset::{GlobBuilder, GlobMatcher};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
@@ -76,12 +77,20 @@ fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     excludes.iter().any(|excluded| excluded == name.as_ref())
 }
 
-fn find_owner_directory(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -> Option<PathBuf> {
+fn matches_any_matcher(matchers: &[GlobMatcher], display: &str) -> bool {
+    matchers.iter().any(|matcher| matcher.is_match(display))
+}
+
+fn find_owner_directory(
+    root: &Path,
+    skill_path: &Path,
+    matchers: &[GlobMatcher],
+) -> Option<PathBuf> {
     let mut ancestor = skill_path.parent()?;
     loop {
         let relative = skill_path.strip_prefix(ancestor).ok()?;
         let relative_text = build_relative_display(relative);
-        if matcher.is_match(&relative_text) {
+        if matches_any_matcher(matchers, &relative_text) {
             return Some(ancestor.to_path_buf());
         }
         if ancestor == root {
@@ -91,44 +100,119 @@ fn find_owner_directory(root: &Path, skill_path: &Path, matcher: &GlobMatcher) -
     }
 }
 
-/// Walks the root and maps each skill to the unit at the same level.
-pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
-    let glob = config
-        .skills_glob
-        .get_single_glob()
-        .map_err(|message| build_config_error(PathBuf::from(CONFIG_FILE_NAME), message))?;
-    let matcher = build_matcher(glob)?;
-    let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
-    let mut skill_files: Vec<PathBuf> = Vec::new();
+fn build_glob_start(base: &Path, pattern: &str) -> PathBuf {
+    pattern
+        .split(PATH_SEPARATOR)
+        .take_while(|component| {
+            !component
+                .chars()
+                .any(|character| GLOB_SPECIAL_CHARACTERS.contains(&character))
+        })
+        .fold(base.to_path_buf(), |path, component| path.join(component))
+}
 
-    let walker = WalkDir::new(root)
-        .into_iter()
-        .filter_entry(|entry| !should_exclude(entry, &config.exclude));
-    for entry in walker {
+fn collect_glob_skill_files(
+    base: &Path,
+    pattern: &str,
+    matcher: &GlobMatcher,
+    skill_files: &mut BTreeSet<PathBuf>,
+) -> Result<(), Error> {
+    let start = build_glob_start(base, pattern);
+    if !start.exists() {
+        return Ok(());
+    }
+    for entry in WalkDir::new(&start) {
         let entry = entry.map_err(|error| Error::Walk {
-            path: root.to_path_buf(),
+            path: start.clone(),
             message: error.to_string(),
         })?;
         if !entry.file_type().is_file() {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let path = entry.into_path();
-        if name == AGENTS_FILE_NAME
-            && let (Some(parent), Some(display)) = (path.parent(), build_display_path(root, &path))
-        {
-            agents_directories.insert(parent.to_path_buf(), display);
+        if name != SKILL_FILE_NAME {
+            continue;
         }
-        if name == SKILL_FILE_NAME {
-            skill_files.push(path);
+        let path = entry.into_path();
+        let Some(display) = build_display_path(base, &path) else {
+            continue;
+        };
+        if matcher.is_match(&display) {
+            skill_files.insert(path);
         }
     }
-    skill_files.sort();
+    Ok(())
+}
+
+fn expand_skill_globs(
+    bases: &BTreeSet<PathBuf>,
+    patterns: &[&str],
+    matchers: &[GlobMatcher],
+    skill_files: &mut BTreeSet<PathBuf>,
+) -> Result<(), Error> {
+    for base in bases {
+        for (pattern, matcher) in patterns.iter().zip(matchers) {
+            collect_glob_skill_files(base, pattern, matcher, skill_files)?;
+        }
+    }
+    Ok(())
+}
+
+/// Walks the root and maps each skill to the unit at the same level.
+pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
+    let globs = config
+        .skills_glob
+        .get_globs()
+        .map_err(|message| build_config_error(PathBuf::from(CONFIG_FILE_NAME), message))?;
+    let matchers: Vec<GlobMatcher> = globs
+        .iter()
+        .map(|glob| build_matcher(glob))
+        .collect::<Result<_, _>>()?;
+    let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut skill_files: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut excluded_directories: BTreeSet<PathBuf> = BTreeSet::new();
+
+    {
+        let walker = WalkDir::new(root).into_iter().filter_entry(|entry| {
+            if !should_exclude(entry, &config.exclude) {
+                return true;
+            }
+            excluded_directories.insert(entry.path().to_path_buf());
+            false
+        });
+        for entry in walker {
+            let entry = entry.map_err(|error| Error::Walk {
+                path: root.to_path_buf(),
+                message: error.to_string(),
+            })?;
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.into_path();
+            if name == AGENTS_FILE_NAME
+                && let (Some(parent), Some(display)) =
+                    (path.parent(), build_display_path(root, &path))
+            {
+                agents_directories.insert(parent.to_path_buf(), display);
+            }
+            if name == SKILL_FILE_NAME {
+                skill_files.insert(path);
+            }
+        }
+    }
+
+    let mut glob_bases = excluded_directories;
+    glob_bases.insert(root.to_path_buf());
+    for directory in agents_directories.keys() {
+        glob_bases.insert(directory.clone());
+    }
+    expand_skill_globs(&glob_bases, &globs, &matchers, &mut skill_files)?;
 
     let mut owned_skills: BTreeMap<PathBuf, Vec<Skill>> = BTreeMap::new();
     let mut orphans: Vec<Skill> = Vec::new();
     for path in skill_files {
-        let Some(owner) = find_owner_directory(root, &path, &matcher) else {
+        let Some(owner) = find_owner_directory(root, &path, &matchers) else {
             continue;
         };
         let Some(display) = build_display_path(root, &path) else {

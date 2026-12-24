@@ -1,13 +1,16 @@
 //! Tests for skill ownership discovery.
 
+use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    FIXTURE_TREE_PATH, SKILLS_GLOB_EMPTY_CONFIG_TOML, SKILLS_GLOB_LIST_CONFIG_TOML,
+    CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH, EXCLUDED_SKILL_GLOB_DIRECTORY,
+    EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PLAYBOOK,
+    EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
+    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
+    MULTI_GLOB_SECOND_SKILL_PATH, SKILLS_GLOB_EMPTY_CONFIG_TOML,
 };
-use pudu::config::Config;
-use pudu::constant::{
-    DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE, MULTIPLE_SKILLS_GLOBS_MESSAGE,
-};
+use pudu::config::{Config, SkillGlobs};
+use pudu::constant::{DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE, ROOT_DISPLAY};
 use pudu::discovery::{build_matcher, discover};
 
 #[test]
@@ -53,9 +56,61 @@ fn empty_skills_glob_list_is_rejected_by_discovery() {
 }
 
 #[test]
-fn multi_glob_skills_glob_list_is_rejected_by_discovery() {
-    let config: Config = toml::from_str(SKILLS_GLOB_LIST_CONFIG_TOML).expect("parse");
-    let root = build_fixture_path(FIXTURE_TREE_PATH);
-    let error = discover(&root, &config).expect_err("multiple skills_glob entries must fail");
-    assert!(error.to_string().contains(MULTIPLE_SKILLS_GLOBS_MESSAGE));
+fn multi_glob_list_discovers_skills_from_every_directory() {
+    let config = build_config_with_globs(&[MULTI_GLOB_FIRST, MULTI_GLOB_SECOND]);
+    let root = build_fixture_path(CHECK_MULTI_GLOB_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
+    let skills = &scope.units[0].skills;
+    let ids: Vec<&str> = skills.iter().map(|skill| skill.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        vec![MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_SECOND_SKILL_ID]
+    );
+    let paths: Vec<&str> = skills.iter().map(|skill| skill.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec![MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND_SKILL_PATH]
+    );
+    assert!(scope.orphans.is_empty());
+}
+
+#[test]
+fn single_string_skills_glob_still_discovers_skills() {
+    let config = Config {
+        skills_glob: SkillGlobs::Single(MULTI_GLOB_FIRST.to_string()),
+        ..Config::default()
+    };
+    let root = build_fixture_path(CHECK_MULTI_GLOB_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    let ids: Vec<&str> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| skill.id.as_str())
+        .collect();
+    assert_eq!(ids, vec![MULTI_GLOB_FIRST_SKILL_ID]);
+}
+
+#[test]
+fn globs_find_skills_inside_excluded_directories() {
+    let mut config = build_config_with_globs(&[
+        EXCLUDED_SKILL_GLOB_PLAYBOOK,
+        EXCLUDED_SKILL_GLOB_PUDU,
+        EXCLUDED_SKILL_GLOB_OTTI,
+    ]);
+    config
+        .exclude
+        .push(EXCLUDED_SKILL_GLOB_DIRECTORY.to_string());
+    let root = build_fixture_path(CHECK_EXCLUDED_SKILL_GLOB_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
+    let ids: Vec<&str> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| skill.id.as_str())
+        .collect();
+    assert_eq!(ids, EXCLUDED_SKILL_GLOB_IDS);
+    assert!(scope.orphans.is_empty());
 }
