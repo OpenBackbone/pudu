@@ -30,15 +30,22 @@ enum Format {
     Json,
 }
 
-/// Arguments of `pudu check`, also accepted without the subcommand.
+/// Directory to inspect and its optional configuration file.
 #[derive(Debug, Clone, Args)]
-struct CheckArgs {
-    /// Directory to check; defaults to the current directory.
+struct TargetArgs {
+    /// Directory to inspect; defaults to the current directory.
     #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
     path: PathBuf,
     /// Configuration file; defaults to PATH/pudu.toml when present.
     #[arg(long)]
     config: Option<PathBuf>,
+}
+
+/// Arguments of `pudu check`, also accepted without the subcommand.
+#[derive(Debug, Clone, Args)]
+struct CheckArgs {
+    #[command(flatten)]
+    target: TargetArgs,
     /// Output format.
     #[arg(long, value_enum, default_value_t = Format::default())]
     format: Format,
@@ -78,9 +85,8 @@ enum Command {
     Check(CheckArgs),
     /// Print the units, their owned skills and the orphan skills.
     Scope {
-        /// Directory to inspect; defaults to the current directory.
-        #[arg(value_name = PATH_ARGUMENT_NAME, default_value = ROOT_DISPLAY)]
-        path: PathBuf,
+        #[command(flatten)]
+        target: TargetArgs,
     },
     /// Write the default pudu.toml.
     Init {
@@ -108,9 +114,9 @@ fn run_check(args: &CheckArgs, output: &Painter, errors: &Painter) -> Result<u8,
     if let Some(query) = args.query.as_deref() {
         return run_query(args, query, output, errors);
     }
-    let config = config::load(&args.path, args.config.as_deref())?;
+    let config = config::load(&args.target.path, args.target.config.as_deref())?;
     let analysis = with_embedder(args.no_embed, |embedder| {
-        analyze(&args.path, &config, embedder)
+        analyze(&args.target.path, &config, embedder)
     })?;
     let summary = build_summary(&analysis);
     if let Some(code) = print_report(
@@ -131,10 +137,10 @@ fn run_query(
     output: &Painter,
     errors: &Painter,
 ) -> Result<u8, crate::Error> {
-    let config = config::load(&args.path, args.config.as_deref())?;
+    let config = config::load(&args.target.path, args.target.config.as_deref())?;
     let threshold = args.threshold.unwrap_or(config.thresholds.query);
     let result = with_embedder(args.no_embed, |embedder| {
-        query::search(&args.path, &config, query, threshold, embedder)
+        query::search(&args.target.path, &config, query, threshold, embedder)
     })?;
     if let Some(code) = print_report(
         args.format,
@@ -182,9 +188,9 @@ fn print_report(
     None
 }
 
-fn run_scope(path: &Path, painter: &Painter) -> Result<u8, crate::Error> {
-    let config = config::load(path, None)?;
-    let scope = discover(path, &config)?;
+fn run_scope(target: &TargetArgs, painter: &Painter) -> Result<u8, crate::Error> {
+    let config = config::load(&target.path, target.config.as_deref())?;
+    let scope = discover(&target.path, &config)?;
     print_scope(&scope, painter);
     Ok(EXIT_OK)
 }
@@ -224,7 +230,7 @@ pub fn run(cli: Cli) -> ExitCode {
     let errors = Painter::for_stderr(cli.color);
     let result = match cli.command {
         Some(Command::Check(args)) => run_check(&args, &output, &errors),
-        Some(Command::Scope { path }) => run_scope(&path, &output),
+        Some(Command::Scope { target }) => run_scope(&target, &output),
         Some(Command::Init { path, force }) => run_init(&path, force, &output),
         Some(Command::Allow { id, reason, path }) => run_allow(&path, &id, &reason, &output),
         None => run_check(&cli.check, &output, &errors),

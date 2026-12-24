@@ -3,8 +3,17 @@
 pub mod constant;
 pub mod embedding;
 
+use pudu::config::{Config, SkillGlobs};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Builds the default config with every `skills_glob` list entry set to `globs`.
+pub fn build_config_with_globs(globs: &[&str]) -> Config {
+    Config {
+        skills_glob: SkillGlobs::Multiple(globs.iter().map(|glob| (*glob).to_string()).collect()),
+        ..Config::default()
+    }
+}
 
 /// Builds an absolute path from a fixture path relative to the crate root.
 pub fn build_fixture_path(relative: &str) -> PathBuf {

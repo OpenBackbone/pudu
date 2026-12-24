@@ -4,11 +4,11 @@ use crate::Error;
 use crate::config::Config;
 use crate::constant::{
     BACKTICK, CONFIG_FILE_NAME, FIRST_LINE, NAMES_SKILL_LABEL, RULE_AGENTS_RESTATES_SKILL,
-    RULE_DUPLICATE, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_IN_FILE,
-    RULE_REPEATED_IN_SKILLS, RULE_REPEATED_SENTENCE, RULE_STALE_ALLOW, SHINGLE_WORDS, SKILL_WORD,
-    SPACE,
+    RULE_DUPLICATE, RULE_DUPLICATE_SKILL_ID, RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE,
+    RULE_REPEATED_IN_FILE, RULE_REPEATED_IN_SKILLS, RULE_REPEATED_SENTENCE, RULE_STALE_ALLOW,
+    SHINGLE_WORDS, SKILL_WORD, SPACE,
 };
-use crate::discovery::{Scope, Unit, discover};
+use crate::discovery::{Scope, Skill, Unit, discover};
 use crate::embedding::{Embed, compute_cosine_similarity};
 use crate::markdown::{
     Block, BlockKind, SkillFrontmatter, collapse_whitespace, normalize_text, parse_blocks,
@@ -331,10 +331,53 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
+/// Iterates over skills owned by units and orphan skills.
+fn iter_scope_skills(scope: &Scope) -> impl Iterator<Item = &Skill> {
+    scope
+        .units
+        .iter()
+        .flat_map(|unit| unit.skills.iter())
+        .chain(scope.orphans.iter())
+}
+
+fn build_duplicate_skill_id_finding(first: &Skill, second: &Skill) -> Finding {
+    Finding {
+        id: build_pair_id(&first.path, &second.path),
+        rule: RULE_DUPLICATE_SKILL_ID,
+        severity: Severity::Error,
+        score: None,
+        left: Location {
+            path: first.path.clone(),
+            line: FIRST_LINE,
+        },
+        right: Location {
+            path: second.path.clone(),
+            line: FIRST_LINE,
+        },
+        left_text: first.id.clone(),
+        right_text: second.id.clone(),
+    }
+}
+
 /// Reports skill ids that appear in more than one discovered skill directory.
-#[expect(dead_code, reason = "stub for the duplicate-skill-id check")]
-fn find_duplicate_skill_ids(_scope: &Scope) -> Vec<Finding> {
-    todo!()
+fn find_duplicate_skill_ids(scope: &Scope) -> Vec<Finding> {
+    let mut skills_by_id: BTreeMap<&str, Vec<&Skill>> = BTreeMap::new();
+    for skill in iter_scope_skills(scope) {
+        skills_by_id
+            .entry(skill.id.as_str())
+            .or_default()
+            .push(skill);
+    }
+    let mut findings = Vec::new();
+    for skills in skills_by_id.values() {
+        let [first, rest @ ..] = skills.as_slice() else {
+            continue;
+        };
+        for second in rest {
+            findings.push(build_duplicate_skill_id_finding(first, second));
+        }
+    }
+    findings
 }
 
 /// Counts the blocks in the documents after the word filter.
@@ -445,11 +488,8 @@ fn find_semantic_findings(
         warnings.push(finding);
     };
 
-    let skill_documents: Vec<(&Document, Vec<BlockReference<'_>>)> = scope
-        .units
-        .iter()
-        .flat_map(|unit| unit.skills.iter().map(|skill| skill.path.as_str()))
-        .chain(scope.orphans.iter().map(|skill| skill.path.as_str()))
+    let skill_documents: Vec<(&Document, Vec<BlockReference<'_>>)> = iter_scope_skills(scope)
+        .map(|skill| skill.path.as_str())
         .filter_map(|path| {
             documents
                 .get(path)
@@ -572,14 +612,8 @@ pub(crate) fn load_documents(
             unit.agents.clone(),
             read_document(root, &unit.agents, config)?,
         );
-        for skill in &unit.skills {
-            documents.insert(
-                skill.path.clone(),
-                read_document(root, &skill.path, config)?,
-            );
-        }
     }
-    for skill in &scope.orphans {
+    for skill in iter_scope_skills(&scope) {
         documents.insert(
             skill.path.clone(),
             read_document(root, &skill.path, config)?,
@@ -601,6 +635,7 @@ pub fn analyze(
     findings.extend(find_repeated_sentences(&documents, config));
     findings.extend(find_near_duplicates(&documents, config));
     findings.extend(find_skill_name_mentions(&scope, &documents));
+    findings.extend(find_duplicate_skill_ids(&scope));
     let files = documents.len();
     let blocks = count_blocks(&documents);
     let embedded_blocks = match embedder {

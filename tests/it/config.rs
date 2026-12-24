@@ -2,15 +2,16 @@
 
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    PARTIAL_CONFIG_TOML, SKILLS_GLOB_LIST_CONFIG_PATH, SKILLS_GLOB_LIST_CONFIG_TOML,
-    SKILLS_GLOB_LIST_FIRST, UNKNOWN_FIELD_CONFIG_TOML,
+    PARTIAL_CONFIG_TOML, SKILLS_GLOB_ABSOLUTE_CONFIG_PATH, SKILLS_GLOB_EMPTY_CONFIG_PATH,
+    SKILLS_GLOB_LIST_CONFIG_PATH, SKILLS_GLOB_LIST_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST,
+    SKILLS_GLOB_PARENT_CONFIG_PATH, UNKNOWN_FIELD_CONFIG_TOML,
 };
 use pudu::Error;
 use pudu::config::{Config, SkillGlobs, Thresholds, build_toml, read};
 use pudu::constant::{
     DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_NEAR_DUPLICATE_THRESHOLD,
     DEFAULT_REPEATED_IN_FILE_THRESHOLD, DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
-    MULTIPLE_SKILLS_GLOBS_MESSAGE,
+    EMPTY_SKILLS_GLOBS_MESSAGE, GLOB_ABSOLUTE_MESSAGE, GLOB_PARENT_DIRECTORY_MESSAGE,
 };
 
 #[test]
@@ -58,9 +59,22 @@ fn skills_glob_list_parses() {
 }
 
 #[test]
-fn read_reports_config_path_for_multi_glob_list() {
+fn read_accepts_multi_glob_list() {
     let path = build_fixture_path(SKILLS_GLOB_LIST_CONFIG_PATH);
-    let error = read(&path).expect_err("multiple skill globs must fail");
+    let config = read(&path).expect("multiple skill globs must load");
+    assert_eq!(
+        config.skills_glob,
+        SkillGlobs::Multiple(vec![
+            SKILLS_GLOB_LIST_FIRST.to_string(),
+            DEFAULT_SKILLS_GLOB.to_string(),
+        ])
+    );
+}
+
+#[test]
+fn read_reports_config_path_for_empty_glob_list() {
+    let path = build_fixture_path(SKILLS_GLOB_EMPTY_CONFIG_PATH);
+    let error = read(&path).expect_err("empty skill globs must fail");
     let Error::Config {
         path: error_path,
         message,
@@ -69,5 +83,35 @@ fn read_reports_config_path_for_multi_glob_list() {
         panic!("expected config error");
     };
     assert_eq!(error_path, path);
-    assert_eq!(message, MULTIPLE_SKILLS_GLOBS_MESSAGE);
+    assert_eq!(message, EMPTY_SKILLS_GLOBS_MESSAGE);
+}
+
+#[test]
+fn read_rejects_parent_directory_glob_with_config_path() {
+    let path = build_fixture_path(SKILLS_GLOB_PARENT_CONFIG_PATH);
+    let error = read(&path).expect_err("parent-directory glob must fail");
+    let Error::Config {
+        path: error_path,
+        message,
+    } = error
+    else {
+        panic!("expected config error");
+    };
+    assert_eq!(error_path, path);
+    assert_eq!(message, GLOB_PARENT_DIRECTORY_MESSAGE);
+}
+
+#[test]
+fn read_rejects_absolute_glob_with_config_path() {
+    let path = build_fixture_path(SKILLS_GLOB_ABSOLUTE_CONFIG_PATH);
+    let error = read(&path).expect_err("absolute glob must fail");
+    let Error::Config {
+        path: error_path,
+        message,
+    } = error
+    else {
+        panic!("expected config error");
+    };
+    assert_eq!(error_path, path);
+    assert_eq!(message, GLOB_ABSOLUTE_MESSAGE);
 }

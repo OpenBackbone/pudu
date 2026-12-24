@@ -26,6 +26,243 @@ pub const SKILLS_GLOB_LIST_FIRST: &str = "playbook/skills/*/SKILL.md";
 pub const SKILLS_GLOB_EMPTY_CONFIG_TOML: &str =
     include_str!("../../data/config/skills_glob_empty.toml");
 
+/// Path of the configuration fixture with an empty skill glob list.
+pub const SKILLS_GLOB_EMPTY_CONFIG_PATH: &str = "tests/data/config/skills_glob_empty.toml";
+
+/// Path of the configuration fixture with a parent-directory glob.
+pub const SKILLS_GLOB_PARENT_CONFIG_PATH: &str = "tests/data/config/skills_glob_parent.toml";
+
+/// Path of the configuration fixture with an absolute glob.
+pub const SKILLS_GLOB_ABSOLUTE_CONFIG_PATH: &str = "tests/data/config/skills_glob_absolute.toml";
+
+/// Path of the configuration fixture with two skill globs.
+pub const MULTI_GLOB_CONFIG_PATH: &str = "tests/data/config/multi_glob.toml";
+
+/// First glob in multi-glob discovery tests.
+pub const MULTI_GLOB_FIRST: &str = "first/skills/*/SKILL.md";
+
+/// Second glob in multi-glob discovery tests.
+pub const MULTI_GLOB_SECOND: &str = "second/skills/*/SKILL.md";
+
+/// Third glob in multi-glob duplicate-id tests.
+pub const THIRD_SKILL_GLOB: &str = "third/skills/*/SKILL.md";
+
+/// First skill id discovered by the multi-glob fixture.
+pub const MULTI_GLOB_FIRST_SKILL_ID: &str = "alpha";
+
+/// Second skill id discovered by the multi-glob fixture.
+pub const MULTI_GLOB_SECOND_SKILL_ID: &str = "beta";
+
+/// Path of the first skill discovered by the multi-glob fixture.
+pub const MULTI_GLOB_FIRST_SKILL_PATH: &str = "first/skills/alpha/SKILL.md";
+
+/// Path of the second skill discovered by the multi-glob fixture.
+pub const MULTI_GLOB_SECOND_SKILL_PATH: &str = "second/skills/beta/SKILL.md";
+
+/// Fixture tree with skills under two separate directories.
+pub const CHECK_MULTI_GLOB_PATH: &str = "tests/data/check/multi_glob";
+
+/// Fixture tree with the same skill id under three directories.
+pub const CHECK_DUPLICATE_SKILL_ID_THREE_PATH: &str = "tests/data/check/duplicate_skill_id_three";
+
+/// Skill id duplicated by the duplicate-skill-id fixtures.
+pub const DUPLICATE_SKILL_ID: &str = "shared";
+
+/// Path of the first skill with the duplicated id.
+pub const DUPLICATE_SKILL_FIRST_PATH: &str = "first/skills/shared/SKILL.md";
+
+/// Path of the second skill with the duplicated id.
+pub const DUPLICATE_SKILL_SECOND_PATH: &str = "second/skills/shared/SKILL.md";
+
+/// Path of the third skill with the duplicated id.
+pub const DUPLICATE_SKILL_THIRD_PATH: &str = "third/skills/shared/SKILL.md";
+
+/// Fixture tree with skill globs pointing into an excluded directory.
+pub const CHECK_EXCLUDED_SKILL_GLOB_PATH: &str = "tests/data/check/excluded_skill_glob";
+
+/// Pudu glob in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_PUDU: &str = "apps/pudu/skills/*/SKILL.md";
+
+/// Otti glob in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_OTTI: &str = "apps/otti/skills/*/SKILL.md";
+
+/// Excluded directory name in the excluded skill glob fixture.
+pub const EXCLUDED_SKILL_GLOB_DIRECTORY: &str = "apps";
+
+/// Skill ids discovered in the excluded skill glob fixture, in display order.
+pub const EXCLUDED_SKILL_GLOB_IDS: &[&str] = &["guide", "otti", "pudu"];
+
+/// Fixture tree with a broad glob and a copy inside node_modules.
+pub const CHECK_EXCLUDED_GLOB_COPY_PATH: &str = "tests/data/check/excluded_glob_copy";
+
+/// Directory named `sub` shared by test fixtures.
+pub const SUB_DIRECTORY: &str = "sub";
+
+/// Directory and skill name outside excluded directories in test fixtures.
+pub const VISIBLE_NAME: &str = "visible";
+
+/// Broad glob used to check excluded copies stay hidden.
+pub const EXCLUDED_GLOB_COPY_PATTERN: &str = "*/skills/*/SKILL.md";
+
+/// Skill id outside excluded directories in the excluded glob copy fixture.
+pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = VISIBLE_NAME;
+
+/// Skill id inside node_modules in the excluded glob copy fixture.
+pub const EXCLUDED_GLOB_COPY_HIDDEN_ID: &str = "hidden";
+
+/// Fixture tree with excluded glob matches below root and non-unit ancestors.
+pub const EXCLUDED_GLOB_ANCESTORS_PATH: &str = "tests/data/check/excluded_glob_ancestors";
+
+/// Glob matching skills inside node_modules relative to an ancestor.
+pub const EXCLUDED_GLOB_ANCESTOR_GLOB: &str = "node_modules/skills/*/SKILL.md";
+
+/// Glob overlapping `EXCLUDED_GLOB_ANCESTOR_GLOB` with the same literal start.
+pub const EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB: &str = "node_modules/skills/*/*.md";
+
+/// Nested glob overlapping `EXCLUDED_GLOB_ANCESTOR_GLOB` with the same literal start.
+pub const EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB: &str = "node_modules/skills/**/SKILL.md";
+
+/// Orphan skill id directly under the root's node_modules.
+pub const EXCLUDED_GLOB_ROOT_ORPHAN_ID: &str = "root-skill";
+
+/// Display path of the orphan skill under the root's node_modules.
+pub const EXCLUDED_GLOB_ROOT_ORPHAN_PATH: &str = "node_modules/skills/root-skill/SKILL.md";
+
+/// Skill id under node_modules in excluded glob fixtures.
+pub const EXCLUDED_GLOB_FOO_SKILL_ID: &str = "foo";
+
+/// Literal file glob matching the orphan under a non-unit ancestor's node_modules.
+pub const EXCLUDED_GLOB_LITERAL_FILE_GLOB: &str = "node_modules/skills/foo/SKILL.md";
+
+/// Fixture tree testing case-sensitive excluded glob matching.
+pub const CHECK_EXCLUDED_GLOB_CASE_PATH: &str = "tests/data/check/excluded_glob_case";
+
+/// Glob naming `Skills` with wrong case for the fixture's `skills` directory.
+pub const EXCLUDED_GLOB_CASE_WRONG_GLOB: &str = "node_modules/Skills/*/SKILL.md";
+
+/// Glob matching the correctly cased sibling directory in the case fixture.
+pub const EXCLUDED_GLOB_CASE_OTHER_GLOB: &str = "node_modules/other/*/SKILL.md";
+
+/// Skill id found through the correctly cased glob in the case fixture.
+pub const EXCLUDED_GLOB_CASE_OTHER_SKILL_ID: &str = "bar";
+
+/// Display path of the skill found through the correctly cased glob.
+pub const EXCLUDED_GLOB_CASE_OTHER_SKILL_PATH: &str = "node_modules/other/bar/SKILL.md";
+
+/// Display path of the orphan skill under a non-unit ancestor's node_modules.
+pub const EXCLUDED_GLOB_SUB_ORPHAN_PATH: &str = "sub/node_modules/skills/foo/SKILL.md";
+
+/// Directory of the unit in the excluded glob ancestors fixture.
+pub const EXCLUDED_GLOB_UNIT_DIRECTORY: &str = "unit";
+
+/// Skill id owned by a unit from its node_modules directory.
+pub const EXCLUDED_GLOB_UNIT_SKILL_ID: &str = "unit-skill";
+
+/// Display path of the skill owned by a unit from its node_modules directory.
+pub const EXCLUDED_GLOB_UNIT_SKILL_PATH: &str = "unit/node_modules/skills/unit-skill/SKILL.md";
+
+/// Fixture tree with root and sub units and a skill under nested excluded directories.
+pub const CHECK_EXCLUDED_GLOB_OWNER_PATH: &str = "tests/data/check/excluded_glob_owner";
+
+/// Literal excluded-prefix glob from the root to the nested skill.
+pub const EXCLUDED_GLOB_OWNER_LITERAL_GLOB: &str = "sub/a/node_modules/skills/*/SKILL.md";
+
+/// Broad glob that cannot cross the excluded directory.
+pub const EXCLUDED_GLOB_OWNER_BROAD_GLOB: &str = "**/SKILL.md";
+
+/// Display path of the skill owned by the root unit in the excluded glob owner fixture.
+pub const EXCLUDED_GLOB_OWNER_SKILL_PATH: &str = "sub/a/node_modules/skills/foo/SKILL.md";
+
+/// Directory of the sub unit in the excluded glob owner fixture.
+pub const EXCLUDED_GLOB_OWNER_SUB_DIRECTORY: &str = SUB_DIRECTORY;
+
+/// Excluded directory holding a symlink in symlink escape tests.
+pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";
+
+/// Name shared by the outside directory and the symlink pointing to it in symlink tests.
+pub const SYMLINK_ESCAPE_LINK: &str = "outside";
+
+/// Name of the checked root directory in symlink test temp trees.
+pub const SYMLINK_ROOT_DIRECTORY: &str = "root";
+
+/// Name of the directory holding symlink test skills.
+pub const SYMLINK_SKILL_DIRECTORY: &str = "skills";
+
+/// Glob following a symlink inside an excluded directory.
+pub const SYMLINK_ESCAPE_GLOB: &str = "node_modules/outside/skills/*/SKILL.md";
+
+/// Skill id stored outside the root in symlink escape tests.
+pub const SYMLINK_ESCAPE_SKILL_ID: &str = "escaped";
+
+/// Symlink name inside node_modules pointing outside the root in symlink loop tests.
+pub const SYMLINK_LOOP_LINK: &str = "link";
+
+/// Symlink name outside the root pointing back inside in symlink loop tests.
+pub const SYMLINK_LOOP_BACK: &str = "back";
+
+/// Glob following the symlink loop path.
+pub const SYMLINK_LOOP_GLOB: &str = "node_modules/link/back/*/SKILL.md";
+
+/// Directory holding symlinked skill files under an excluded prefix in tests.
+pub const SYMLINK_LITERAL_SKILL_DIRECTORY: &str = "linked-skill";
+
+/// Fully literal glob naming a symlinked SKILL.md under an excluded prefix.
+pub const SYMLINK_LITERAL_SKILL_GLOB: &str = "node_modules/skills/linked-skill/SKILL.md";
+
+/// Target filename for a SKILL.md symlink in literal glob tests.
+pub const SYMLINK_LITERAL_SKILL_TARGET: &str = "actual.md";
+
+/// Fully literal glob naming a non-skill symlink to SKILL.md in tests.
+pub const SYMLINK_LITERAL_NON_SKILL_GLOB: &str = "node_modules/skills/linked-skill/README.md";
+
+/// Non-skill filename symlinked to SKILL.md in literal glob tests.
+pub const SYMLINK_LITERAL_NON_SKILL_FILE: &str = "README.md";
+
+/// Glob matching skills inside an excluded directory from any ancestor.
+pub const SYMLINK_EXCLUDED_GLOB: &str = "node_modules/*/SKILL.md";
+
+/// Non-unit ancestor directory containing a symlinked excluded directory in tests.
+pub const SYMLINK_EXCLUDED_ANCESTOR: &str = "plain";
+
+/// Directory inside the root targeted by a symlinked excluded directory in tests.
+pub const SYMLINK_EXCLUDED_TARGET_DIRECTORY: &str = VISIBLE_NAME;
+
+/// Skill directory stored inside the target of a symlinked excluded directory.
+pub const SYMLINK_EXCLUDED_SKILL_DIRECTORY: &str = "linked";
+
+/// Display path of the orphan reached through a symlinked excluded directory.
+pub const SYMLINK_EXCLUDED_SKILL_PATH: &str = "plain/node_modules/linked/SKILL.md";
+
+/// Name of the symlink forming a literal prefix in symlink tests.
+pub const SYMLINK_PREFIX_LINK: &str = "alias";
+
+/// Parent directory reached by a symlinked prefix in symlink tests.
+pub const SYMLINK_PREFIX_TARGET_PARENT: &str = SUB_DIRECTORY;
+
+/// Child directory reached by a symlinked prefix in symlink tests.
+pub const SYMLINK_PREFIX_TARGET_DIRECTORY: &str = "a";
+
+/// Glob traversing a symlinked prefix before an excluded directory.
+pub const SYMLINK_PREFIX_EXCLUDED_GLOB: &str = "alias/node_modules/*/SKILL.md";
+
+/// Skill directory under the excluded directory reached through a symlinked prefix.
+pub const SYMLINK_PREFIX_SKILL_DIRECTORY: &str = "x";
+
+/// Display path of the orphan reached through a symlinked prefix and excluded directory.
+pub const SYMLINK_PREFIX_SKILL_PATH: &str = "plain/alias/node_modules/x/SKILL.md";
+
+/// Name of a self-referential symlink in symlink tests.
+pub const SYMLINK_SELF_LINK: &str = "self";
+
+/// Display path of the skill under an excluded directory in self-symlink tests.
+pub const SYMLINK_SELF_SKILL_PATH: &str = "node_modules/shared/SKILL.md";
+
+/// Fixture tree with overlapping globs and one root unit.
+pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";
+
+/// Glob matching skills under skills from any directory.
+pub const OVERLAPPING_SKILLS_GLOB: &str = "skills/*/SKILL.md";
+
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
 
@@ -56,6 +293,9 @@ pub const BETA_SKILL_PATH: &str = ".opencode/skills/beta-skill/SKILL.md";
 
 /// Minimal skill file content in CLI grouping tests.
 pub const SKILL_SOURCE: &str = "# Skill\n";
+
+/// Minimal AGENTS.md content in tests.
+pub const AGENTS_SOURCE: &str = "# Rules\n";
 
 /// Block carrying the shared sentence in repeated-sentence tests.
 pub const REPEATED_SENTENCE_BLOCK: &str =
