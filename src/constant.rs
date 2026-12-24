@@ -100,6 +100,9 @@ pub const RULE_DUPLICATE: &str = "duplicate";
 /// Rule id for an AGENTS.md that names one of its own skills.
 pub const RULE_NAMES_OWN_SKILL: &str = "names-own-skill";
 
+/// Rule id for a skill id that appears in more than one skill directory.
+pub const RULE_DUPLICATE_SKILL_ID: &str = "duplicate-skill-id";
+
 /// Rule id for similar skill blocks.
 pub const RULE_REPEATED_IN_SKILLS: &str = "repeated-in-skills";
 

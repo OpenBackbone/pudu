@@ -331,6 +331,12 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
+/// Reports skill ids that appear in more than one discovered skill directory.
+#[allow(dead_code, reason = "stub for the duplicate-skill-id check")]
+fn find_duplicate_skill_ids(_scope: &Scope) -> Vec<Finding> {
+    todo!()
+}
+
 /// Counts the blocks in the documents after the word filter.
 pub(crate) fn count_blocks(documents: &BTreeMap<String, Document>) -> usize {
     documents

@@ -7,15 +7,45 @@ use crate::constant::{
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
 };
 use serde::{Deserialize, Serialize};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
+
+/// Skill file globs from `pudu.toml`, accepted as one string or a list.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum SkillGlobs {
+    /// A single glob pattern.
+    Single(String),
+    /// Several glob patterns.
+    Multiple(Vec<String>),
+}
+
+impl SkillGlobs {
+    /// Returns every configured glob pattern.
+    pub fn get_globs(&self) -> Vec<&str> {
+        todo!()
+    }
+}
+
+impl Deref for SkillGlobs {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        // Existing callers match a single glob until discovery reads all globs.
+        match self {
+            Self::Single(glob) => glob,
+            Self::Multiple(globs) => globs.first().map(String::as_str).unwrap_or_default(),
+        }
+    }
+}
 
 /// Configuration of a pudu run. Every field has a built-in default.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    /// Glob for skill files relative to a unit directory; its matches generate
-    /// the skill directories of each unit.
-    pub skills_glob: String,
+    /// Globs for skill files relative to a unit directory; their matches
+    /// generate the skill directories of each unit.
+    pub skills_glob: SkillGlobs,
     /// Directory names skipped while walking the tree.
     pub exclude: Vec<String>,
     /// Blocks with fewer words are ignored.
@@ -29,7 +59,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            skills_glob: DEFAULT_SKILLS_GLOB.to_string(),
+            skills_glob: SkillGlobs::Single(DEFAULT_SKILLS_GLOB.to_string()),
             exclude: DEFAULT_EXCLUDES
                 .iter()
                 .map(|name| (*name).to_string())
