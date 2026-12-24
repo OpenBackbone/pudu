@@ -212,6 +212,21 @@ pub const SYMLINK_LITERAL_NON_SKILL_GLOB: &str = "node_modules/skills/linked-ski
 /// Non-skill filename symlinked to SKILL.md in literal glob tests.
 pub const SYMLINK_LITERAL_NON_SKILL_FILE: &str = "README.md";
 
+/// Glob matching skills inside an excluded directory from any ancestor.
+pub const SYMLINK_EXCLUDED_GLOB: &str = "node_modules/*/SKILL.md";
+
+/// Non-unit ancestor directory containing a symlinked excluded directory in tests.
+pub const SYMLINK_EXCLUDED_ANCESTOR: &str = "plain";
+
+/// Directory inside the root targeted by a symlinked excluded directory in tests.
+pub const SYMLINK_EXCLUDED_TARGET_DIRECTORY: &str = "visible";
+
+/// Skill directory stored inside the target of a symlinked excluded directory.
+pub const SYMLINK_EXCLUDED_SKILL_DIRECTORY: &str = "linked";
+
+/// Display path of the orphan reached through a symlinked excluded directory.
+pub const SYMLINK_EXCLUDED_SKILL_PATH: &str = "plain/node_modules/linked/SKILL.md";
+
 /// Fixture tree with overlapping globs and one root unit.
 pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";
 

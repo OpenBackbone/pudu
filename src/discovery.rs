@@ -94,11 +94,12 @@ fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     if entry.depth() == 0 {
         return false;
     }
-    if !entry.file_type().is_dir() {
+    let name = entry.file_name().to_string_lossy();
+    if !is_excluded_name(name.as_ref(), excludes) {
         return false;
     }
-    let name = entry.file_name().to_string_lossy();
-    is_excluded_name(name.as_ref(), excludes)
+    let file_type = entry.file_type();
+    file_type.is_dir() || (file_type.is_symlink() && entry.path().is_dir())
 }
 
 fn walk_files<'a, F>(
@@ -412,6 +413,9 @@ fn build_glob_starts(
         collect_existing_glob_starts(&mut starts, base, base, literal_trie, canonical_root);
     }
     for directory in excluded_directories {
+        if !is_directory_inside_root(directory, canonical_root) {
+            continue;
+        }
         for base in directory.ancestors() {
             if !base.starts_with(root) {
                 break;
