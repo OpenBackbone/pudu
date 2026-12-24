@@ -333,7 +333,7 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
 
 fn build_duplicate_skill_id_finding(first: &Skill, second: &Skill) -> Finding {
     Finding {
-        id: build_pair_id(&first.id, &second.id),
+        id: build_pair_id(&first.path, &second.path),
         rule: RULE_DUPLICATE_SKILL_ID,
         severity: Severity::Error,
         score: None,
@@ -366,10 +366,12 @@ fn find_duplicate_skill_ids(scope: &Scope) -> Vec<Finding> {
     }
     let mut findings = Vec::new();
     for skills in skills_by_id.values() {
-        let [first, second, ..] = skills.as_slice() else {
+        let [first, rest @ ..] = skills.as_slice() else {
             continue;
         };
-        findings.push(build_duplicate_skill_id_finding(first, second));
+        for second in rest {
+            findings.push(build_duplicate_skill_id_finding(first, second));
+        }
     }
     findings
 }

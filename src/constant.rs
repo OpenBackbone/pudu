@@ -27,7 +27,13 @@ pub const DEFAULT_SKILLS_GLOB: &str = ".opencode/skills/*/SKILL.md";
 /// Error message for a `skills_glob` list with no glob patterns.
 pub const EMPTY_SKILLS_GLOBS_MESSAGE: &str = "skills_glob must contain at least one glob pattern";
 
-/// Character that makes a glob path component need expansion.
+/// Error message for a glob pattern containing a parent-directory component.
+pub const GLOB_PARENT_DIRECTORY_MESSAGE: &str = "skills_glob must not contain '..' path components";
+
+/// Path component that refers to the parent directory.
+pub const PARENT_DIRECTORY_COMPONENT: &str = "..";
+
+/// Characters that make a glob path component need expansion.
 pub const GLOB_SPECIAL_CHARACTERS: &[char] = &['*', '?', '[', ']', '{', '}', '\\'];
 
 /// Directory names skipped during discovery unless configured otherwise.

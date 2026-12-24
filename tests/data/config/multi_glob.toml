@@ -1,0 +1,1 @@
+skills_glob = ["first/skills/*/SKILL.md", "second/skills/*/SKILL.md"]

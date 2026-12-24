@@ -3,11 +3,13 @@
 use crate::common::build_fixture_path;
 use crate::common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, CHECK_LONG_TEXT_PATH,
-    DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH, LONG_TEXT_BLOCK,
-    MARKDOWN_BLOCK_SEPARATOR, NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK,
-    NESTED_SECTION_HEADING, OTHER_AGENTS_PATH, REPEATED_SENTENCE, REPEATED_SENTENCE_BLOCK,
-    REPEATED_SENTENCE_OTHER_BLOCK, SECOND_SECTION_HEADING, SKILL_MENTION_BLOCK, SKILL_SOURCE,
-    SUB_AGENTS_PATH, UNKNOWN_FIELD_CONFIG_PATH,
+    CHECK_MULTI_GLOB_PATH, DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH,
+    LONG_TEXT_BLOCK, MARKDOWN_BLOCK_SEPARATOR, MULTI_GLOB_CONFIG_PATH, MULTI_GLOB_FIRST_SKILL_ID,
+    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH,
+    NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH,
+    REPEATED_SENTENCE, REPEATED_SENTENCE_BLOCK, REPEATED_SENTENCE_OTHER_BLOCK,
+    SECOND_SECTION_HEADING, SKILL_MENTION_BLOCK, SKILL_SOURCE, SUB_AGENTS_PATH,
+    UNKNOWN_FIELD_CONFIG_PATH,
 };
 use pudu::constant::{
     AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME,
@@ -215,6 +217,23 @@ fn scope_lists_units_owned_skills_and_orphans() {
     assert!(stdout.contains("orphan-skill  orphan/.opencode/skills/orphan-skill/SKILL.md"));
     let orphan_section = stdout.split("orphans").nth(1).expect("orphans section");
     assert!(!orphan_section.contains("alpha-skill"));
+}
+
+#[test]
+fn scope_uses_explicit_config_file() {
+    let output = binary()
+        .arg("scope")
+        .arg(build_fixture_path(CHECK_MULTI_GLOB_PATH))
+        .arg("--config")
+        .arg(build_fixture_path(MULTI_GLOB_CONFIG_PATH))
+        .output()
+        .expect("run scope with config");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let first = format!("{MULTI_GLOB_FIRST_SKILL_ID}{COLUMN_GAP}{MULTI_GLOB_FIRST_SKILL_PATH}");
+    let second = format!("{MULTI_GLOB_SECOND_SKILL_ID}{COLUMN_GAP}{MULTI_GLOB_SECOND_SKILL_PATH}");
+    assert!(stdout.contains(&first));
+    assert!(stdout.contains(&second));
 }
 
 #[test]

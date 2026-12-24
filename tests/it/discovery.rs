@@ -3,11 +3,12 @@
 use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH, EXCLUDED_SKILL_GLOB_DIRECTORY,
-    EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PLAYBOOK,
-    EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
-    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
-    MULTI_GLOB_SECOND_SKILL_PATH, SKILLS_GLOB_EMPTY_CONFIG_TOML,
+    CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH,
+    EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID,
+    EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI,
+    EXCLUDED_SKILL_GLOB_PLAYBOOK, EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST,
+    MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND,
+    MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, SKILLS_GLOB_EMPTY_CONFIG_TOML,
 };
 use pudu::config::{Config, SkillGlobs};
 use pudu::constant::{DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE, ROOT_DISPLAY};
@@ -90,6 +91,22 @@ fn single_string_skills_glob_still_discovers_skills() {
         .map(|skill| skill.id.as_str())
         .collect();
     assert_eq!(ids, vec![MULTI_GLOB_FIRST_SKILL_ID]);
+}
+
+#[test]
+fn broad_glob_does_not_enter_excluded_directories() {
+    let config = build_config_with_globs(&[EXCLUDED_GLOB_COPY_PATTERN]);
+    let root = build_fixture_path(CHECK_EXCLUDED_GLOB_COPY_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    let ids: Vec<&str> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| skill.id.as_str())
+        .collect();
+    assert_eq!(ids, vec![EXCLUDED_GLOB_COPY_SKILL_ID]);
+    assert!(!ids.contains(&EXCLUDED_GLOB_COPY_HIDDEN_ID));
+    assert!(scope.orphans.is_empty());
 }
 
 #[test]

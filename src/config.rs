@@ -5,6 +5,7 @@ use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
     DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_QUERY_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE,
+    GLOB_PARENT_DIRECTORY_MESSAGE, PARENT_DIRECTORY_COMPONENT, PATH_SEPARATOR,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -20,14 +21,27 @@ pub enum SkillGlobs {
 }
 
 impl SkillGlobs {
-    /// Returns every configured glob pattern, or the reason the list is empty.
+    /// Returns every configured glob pattern, or why the list cannot be used.
     pub(crate) fn get_globs(&self) -> Result<Vec<&str>, &'static str> {
-        match self {
-            Self::Single(glob) => Ok(vec![glob.as_str()]),
-            Self::Multiple(globs) if globs.is_empty() => Err(EMPTY_SKILLS_GLOBS_MESSAGE),
-            Self::Multiple(globs) => Ok(globs.iter().map(String::as_str).collect()),
+        let globs = match self {
+            Self::Single(glob) => vec![glob.as_str()],
+            Self::Multiple(globs) if globs.is_empty() => return Err(EMPTY_SKILLS_GLOBS_MESSAGE),
+            Self::Multiple(globs) => globs.iter().map(String::as_str).collect(),
+        };
+        match globs
+            .iter()
+            .any(|glob| contains_parent_directory_component(glob))
+        {
+            true => Err(GLOB_PARENT_DIRECTORY_MESSAGE),
+            false => Ok(globs),
         }
     }
+}
+
+fn contains_parent_directory_component(pattern: &str) -> bool {
+    pattern
+        .split(PATH_SEPARATOR)
+        .any(|component| component == PARENT_DIRECTORY_COMPONENT)
 }
 
 /// Configuration of a pudu run. Every field has a built-in default.

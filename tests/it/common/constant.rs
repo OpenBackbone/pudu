@@ -29,11 +29,20 @@ pub const SKILLS_GLOB_EMPTY_CONFIG_TOML: &str =
 /// Path of the configuration fixture with an empty skill glob list.
 pub const SKILLS_GLOB_EMPTY_CONFIG_PATH: &str = "tests/data/config/skills_glob_empty.toml";
 
+/// Path of the configuration fixture with a parent-directory glob.
+pub const SKILLS_GLOB_PARENT_CONFIG_PATH: &str = "tests/data/config/skills_glob_parent.toml";
+
+/// Path of the configuration fixture with two skill globs.
+pub const MULTI_GLOB_CONFIG_PATH: &str = "tests/data/config/multi_glob.toml";
+
 /// First glob in multi-glob discovery tests.
 pub const MULTI_GLOB_FIRST: &str = "first/skills/*/SKILL.md";
 
 /// Second glob in multi-glob discovery tests.
 pub const MULTI_GLOB_SECOND: &str = "second/skills/*/SKILL.md";
+
+/// Third glob in multi-glob duplicate-id tests.
+pub const THIRD_SKILL_GLOB: &str = "third/skills/*/SKILL.md";
 
 /// First skill id discovered by the multi-glob fixture.
 pub const MULTI_GLOB_FIRST_SKILL_ID: &str = "alpha";
@@ -53,7 +62,10 @@ pub const CHECK_MULTI_GLOB_PATH: &str = "tests/data/check/multi_glob";
 /// Fixture tree with the same skill id under two directories.
 pub const CHECK_DUPLICATE_SKILL_ID_PATH: &str = "tests/data/check/duplicate_skill_id";
 
-/// Skill id duplicated by the duplicate-skill-id fixture.
+/// Fixture tree with the same skill id under three directories.
+pub const CHECK_DUPLICATE_SKILL_ID_THREE_PATH: &str = "tests/data/check/duplicate_skill_id_three";
+
+/// Skill id duplicated by the duplicate-skill-id fixtures.
 pub const DUPLICATE_SKILL_ID: &str = "shared";
 
 /// Path of the first skill with the duplicated id.
@@ -61,6 +73,9 @@ pub const DUPLICATE_SKILL_FIRST_PATH: &str = "first/skills/shared/SKILL.md";
 
 /// Path of the second skill with the duplicated id.
 pub const DUPLICATE_SKILL_SECOND_PATH: &str = "second/skills/shared/SKILL.md";
+
+/// Path of the third skill with the duplicated id.
+pub const DUPLICATE_SKILL_THIRD_PATH: &str = "third/skills/shared/SKILL.md";
 
 /// Fixture tree with skill globs pointing into an excluded directory.
 pub const CHECK_EXCLUDED_SKILL_GLOB_PATH: &str = "tests/data/check/excluded_skill_glob";
@@ -79,6 +94,18 @@ pub const EXCLUDED_SKILL_GLOB_DIRECTORY: &str = "apps";
 
 /// Skill ids discovered in the excluded skill glob fixture, in display order.
 pub const EXCLUDED_SKILL_GLOB_IDS: &[&str] = &["guide", "otti", "pudu"];
+
+/// Fixture tree with a broad glob and a copy inside node_modules.
+pub const CHECK_EXCLUDED_GLOB_COPY_PATH: &str = "tests/data/check/excluded_glob_copy";
+
+/// Broad glob used to check excluded copies stay hidden.
+pub const EXCLUDED_GLOB_COPY_PATTERN: &str = "*/skills/*/SKILL.md";
+
+/// Skill id outside excluded directories in the excluded glob copy fixture.
+pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = "visible";
+
+/// Skill id inside node_modules in the excluded glob copy fixture.
+pub const EXCLUDED_GLOB_COPY_HIDDEN_ID: &str = "hidden";
 
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
