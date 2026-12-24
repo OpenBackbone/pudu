@@ -110,6 +110,12 @@ pub const EXCLUDED_GLOB_ANCESTORS_PATH: &str = "tests/data/check/excluded_glob_a
 /// Glob matching skills inside node_modules relative to an ancestor.
 pub const EXCLUDED_GLOB_ANCESTOR_GLOB: &str = "node_modules/skills/*/SKILL.md";
 
+/// Glob overlapping `EXCLUDED_GLOB_ANCESTOR_GLOB` with the same literal start.
+pub const EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB: &str = "node_modules/skills/*/*.md";
+
+/// Nested glob overlapping `EXCLUDED_GLOB_ANCESTOR_GLOB` with the same literal start.
+pub const EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB: &str = "node_modules/skills/**/SKILL.md";
+
 /// Orphan skill id directly under the root's node_modules.
 pub const EXCLUDED_GLOB_ROOT_ORPHAN_ID: &str = "root-skill";
 
@@ -131,6 +137,24 @@ pub const EXCLUDED_GLOB_UNIT_SKILL_ID: &str = "unit-skill";
 /// Display path of the skill owned by a unit from its node_modules directory.
 pub const EXCLUDED_GLOB_UNIT_SKILL_PATH: &str = "unit/node_modules/skills/unit-skill/SKILL.md";
 
+/// Fixture tree with root and sub units and a skill under nested excluded directories.
+pub const CHECK_EXCLUDED_GLOB_OWNER_PATH: &str = "tests/data/check/excluded_glob_owner";
+
+/// Literal excluded-prefix glob from the root to the nested skill.
+pub const EXCLUDED_GLOB_OWNER_LITERAL_GLOB: &str = "sub/a/node_modules/skills/*/SKILL.md";
+
+/// Broad glob that cannot cross the excluded directory.
+pub const EXCLUDED_GLOB_OWNER_BROAD_GLOB: &str = "**/SKILL.md";
+
+/// Skill id owned by the root unit in the excluded glob owner fixture.
+pub const EXCLUDED_GLOB_OWNER_SKILL_ID: &str = "foo";
+
+/// Display path of the skill owned by the root unit in the excluded glob owner fixture.
+pub const EXCLUDED_GLOB_OWNER_SKILL_PATH: &str = "sub/a/node_modules/skills/foo/SKILL.md";
+
+/// Directory of the sub unit in the excluded glob owner fixture.
+pub const EXCLUDED_GLOB_OWNER_SUB_DIRECTORY: &str = "sub";
+
 /// Excluded directory holding a symlink in symlink escape tests.
 pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";
 
@@ -145,9 +169,6 @@ pub const SYMLINK_ESCAPE_SKILL_ID: &str = "escaped";
 
 /// Fixture tree with overlapping globs and one root unit.
 pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";
-
-/// Glob matching skills under node_modules from the root.
-pub const OVERLAPPING_NODE_MODULES_GLOB: &str = "node_modules/skills/*/SKILL.md";
 
 /// Glob matching skills under skills from any directory.
 pub const OVERLAPPING_SKILLS_GLOB: &str = "skills/*/SKILL.md";

@@ -3,16 +3,19 @@
 use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH,
-    CHECK_MULTI_GLOB_PATH, CHECK_OVERLAPPING_GLOB_PATH, DUPLICATE_SKILL_ID,
-    EXCLUDED_GLOB_ANCESTOR_GLOB, EXCLUDED_GLOB_ANCESTORS_PATH, EXCLUDED_GLOB_COPY_HIDDEN_ID,
-    EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID, EXCLUDED_GLOB_ROOT_ORPHAN_ID,
-    EXCLUDED_GLOB_ROOT_ORPHAN_PATH, EXCLUDED_GLOB_SUB_ORPHAN_ID, EXCLUDED_GLOB_SUB_ORPHAN_PATH,
-    EXCLUDED_GLOB_UNIT_DIRECTORY, EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH,
-    EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI,
-    EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
-    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
-    MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_NODE_MODULES_GLOB, OVERLAPPING_SKILLS_GLOB,
+    AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_GLOB_OWNER_PATH,
+    CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH, CHECK_OVERLAPPING_GLOB_PATH,
+    DUPLICATE_SKILL_ID, EXCLUDED_GLOB_ANCESTOR_GLOB, EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB,
+    EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB, EXCLUDED_GLOB_ANCESTORS_PATH,
+    EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID,
+    EXCLUDED_GLOB_OWNER_BROAD_GLOB, EXCLUDED_GLOB_OWNER_LITERAL_GLOB, EXCLUDED_GLOB_OWNER_SKILL_ID,
+    EXCLUDED_GLOB_OWNER_SKILL_PATH, EXCLUDED_GLOB_OWNER_SUB_DIRECTORY,
+    EXCLUDED_GLOB_ROOT_ORPHAN_ID, EXCLUDED_GLOB_ROOT_ORPHAN_PATH, EXCLUDED_GLOB_SUB_ORPHAN_ID,
+    EXCLUDED_GLOB_SUB_ORPHAN_PATH, EXCLUDED_GLOB_UNIT_DIRECTORY, EXCLUDED_GLOB_UNIT_SKILL_ID,
+    EXCLUDED_GLOB_UNIT_SKILL_PATH, EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS,
+    EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST,
+    MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND,
+    MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_SKILLS_GLOB,
     SKILL_SOURCE, SKILLS_GLOB_EMPTY_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST, SYMLINK_ESCAPE_DIRECTORY,
     SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
 };
@@ -189,8 +192,66 @@ fn excluded_glob_still_finds_root_and_unit_skills() {
 }
 
 #[test]
+fn overlapping_excluded_globs_share_a_start() {
+    let config = build_config_with_globs(&[
+        EXCLUDED_GLOB_ANCESTOR_GLOB,
+        EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB,
+        EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB,
+    ]);
+    let root = build_fixture_path(EXCLUDED_GLOB_ANCESTORS_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    let orphans: Vec<(&str, &str)> = scope
+        .orphans
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        orphans,
+        vec![
+            (EXCLUDED_GLOB_ROOT_ORPHAN_ID, EXCLUDED_GLOB_ROOT_ORPHAN_PATH),
+            (EXCLUDED_GLOB_SUB_ORPHAN_ID, EXCLUDED_GLOB_SUB_ORPHAN_PATH),
+        ]
+    );
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, EXCLUDED_GLOB_UNIT_DIRECTORY);
+    let unit_skills: Vec<(&str, &str)> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        unit_skills,
+        vec![(EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH)]
+    );
+}
+
+#[test]
+fn literal_excluded_glob_owner_is_not_stolen_by_broad_glob() {
+    let config = build_config_with_globs(&[
+        EXCLUDED_GLOB_OWNER_LITERAL_GLOB,
+        EXCLUDED_GLOB_OWNER_BROAD_GLOB,
+    ]);
+    let root = build_fixture_path(CHECK_EXCLUDED_GLOB_OWNER_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 2);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
+    let root_skills: Vec<(&str, &str)> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        root_skills,
+        vec![(EXCLUDED_GLOB_OWNER_SKILL_ID, EXCLUDED_GLOB_OWNER_SKILL_PATH)]
+    );
+    assert_eq!(scope.units[1].directory, EXCLUDED_GLOB_OWNER_SUB_DIRECTORY);
+    assert!(scope.units[1].skills.is_empty());
+    assert!(scope.orphans.is_empty());
+}
+
+#[test]
 fn overlapping_globs_assign_skill_to_nearest_unit() {
-    let config = build_config_with_globs(&[OVERLAPPING_NODE_MODULES_GLOB, OVERLAPPING_SKILLS_GLOB]);
+    let config = build_config_with_globs(&[EXCLUDED_GLOB_ANCESTOR_GLOB, OVERLAPPING_SKILLS_GLOB]);
     let root = build_fixture_path(CHECK_OVERLAPPING_GLOB_PATH);
     let scope = discover(&root, &config).expect("discover");
     assert_eq!(scope.units.len(), 1);

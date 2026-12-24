@@ -41,6 +41,21 @@ pub struct Scope {
     pub orphans: Vec<Skill>,
 }
 
+/// A validated skill glob pattern and its leading literal path components.
+struct SkillGlob {
+    matcher: GlobMatcher,
+    literal_components: Vec<String>,
+}
+
+/// Globs sharing the same leading literal path components, and so the same walk start.
+struct GlobGroup {
+    literal_components: Vec<String>,
+    glob_indices: Vec<usize>,
+}
+
+/// Walk starts, each mapped to bases and the glob groups matched relative to them.
+type GlobStarts = BTreeMap<PathBuf, BTreeMap<PathBuf, BTreeSet<usize>>>;
+
 /// Builds a matcher that keeps `*` inside one path component.
 pub fn build_matcher(pattern: &str) -> Result<GlobMatcher, Error> {
     GlobBuilder::new(pattern)
@@ -138,8 +153,35 @@ fn collect_walked_files(
     Ok(())
 }
 
-fn matches_any_matcher(matchers: &[GlobMatcher], display: &str) -> bool {
-    matchers.iter().any(|matcher| matcher.is_match(display))
+fn crosses_only_literal_excluded_directories(
+    display: &str,
+    literal_components: &[String],
+    excludes: &[String],
+) -> bool {
+    let Some((directories, _)) = display.rsplit_once(PATH_SEPARATOR) else {
+        return true;
+    };
+    if directories.is_empty() {
+        return true;
+    }
+    directories
+        .split(PATH_SEPARATOR)
+        .enumerate()
+        .all(|(index, component)| {
+            !is_excluded_name(component, excludes)
+                || literal_components.get(index).map(String::as_str) == Some(component)
+        })
+}
+
+fn matches_skill_glob(display: &str, glob: &SkillGlob, excludes: &[String]) -> bool {
+    glob.matcher.is_match(display)
+        && crosses_only_literal_excluded_directories(display, &glob.literal_components, excludes)
+}
+
+fn matches_any_skill_glob(display: &str, globs: &[SkillGlob], excludes: &[String]) -> bool {
+    globs
+        .iter()
+        .any(|glob| matches_skill_glob(display, glob, excludes))
 }
 
 /// Where a discovered skill file belongs.
@@ -156,14 +198,15 @@ enum SkillOwner {
 fn find_skill_owner(
     root: &Path,
     skill_path: &Path,
-    matchers: &[GlobMatcher],
+    globs: &[SkillGlob],
+    excludes: &[String],
     agents_directories: &BTreeMap<PathBuf, String>,
 ) -> SkillOwner {
     let mut ancestor = skill_path.parent();
     let mut matched_ancestor = false;
     while let Some(directory) = ancestor {
         if let Some(display) = build_display_path(directory, skill_path)
-            && matches_any_matcher(matchers, &display)
+            && matches_any_skill_glob(&display, globs, excludes)
         {
             if agents_directories.contains_key(directory) {
                 return SkillOwner::Unit(directory.to_path_buf());
@@ -181,7 +224,7 @@ fn find_skill_owner(
     }
 }
 
-fn collect_literal_components(pattern: &str) -> Vec<&str> {
+fn collect_literal_components(pattern: &str) -> Vec<String> {
     pattern
         .split(PATH_SEPARATOR)
         .take_while(|component| {
@@ -189,32 +232,87 @@ fn collect_literal_components(pattern: &str) -> Vec<&str> {
                 .chars()
                 .any(|character| GLOB_SPECIAL_CHARACTERS.contains(&character))
         })
+        .map(|component| component.to_string())
         .collect()
 }
 
-fn build_glob_start(base: &Path, literal_components: &[&str]) -> PathBuf {
+fn build_glob_start(base: &Path, literal_components: &[String]) -> PathBuf {
     literal_components
         .iter()
         .fold(base.to_path_buf(), |path, component| path.join(component))
 }
 
-fn find_excluded_component_index(
-    literal_components: &[&str],
-    excludes: &[String],
-) -> Option<usize> {
-    literal_components
+fn build_excluded_prefix(literal_components: &[String], excludes: &[String]) -> Option<PathBuf> {
+    let excluded_index = literal_components
         .iter()
-        .position(|component| is_excluded_name(component, excludes))
+        .position(|component| is_excluded_name(component, excludes))?;
+    Some(build_glob_start(
+        Path::new(""),
+        &literal_components[..=excluded_index],
+    ))
 }
 
-fn add_excluded_glob_bases(
-    bases: &mut BTreeSet<PathBuf>,
-    root: &Path,
-    literal_components: &[&str],
-    excluded_index: usize,
-    excluded_directories: &BTreeSet<PathBuf>,
+/// Groups excluded-prefix globs by literal prefix and indexes them by the prefix
+/// through their first excluded component.
+fn build_glob_groups(
+    globs: &[SkillGlob],
+    excludes: &[String],
+) -> (Vec<GlobGroup>, BTreeMap<PathBuf, Vec<usize>>) {
+    let mut groups: Vec<GlobGroup> = Vec::new();
+    let mut group_by_literal: BTreeMap<Vec<String>, usize> = BTreeMap::new();
+    let mut groups_by_prefix: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+    for (glob_index, glob) in globs.iter().enumerate() {
+        let Some(prefix) = build_excluded_prefix(&glob.literal_components, excludes) else {
+            continue;
+        };
+        let group_index = match group_by_literal.get(&glob.literal_components) {
+            Some(&index) => index,
+            None => {
+                let index = groups.len();
+                group_by_literal.insert(glob.literal_components.clone(), index);
+                groups.push(GlobGroup {
+                    literal_components: glob.literal_components.clone(),
+                    glob_indices: Vec::new(),
+                });
+                groups_by_prefix.entry(prefix).or_default().push(index);
+                index
+            }
+        };
+        groups[group_index].glob_indices.push(glob_index);
+    }
+    (groups, groups_by_prefix)
+}
+
+fn add_glob_start(
+    starts: &mut GlobStarts,
+    base: &Path,
+    group_index: usize,
+    literal_components: &[String],
 ) {
-    let excluded_prefix = &literal_components[..=excluded_index];
+    let start = build_glob_start(base, literal_components);
+    starts
+        .entry(start)
+        .or_default()
+        .entry(base.to_path_buf())
+        .or_default()
+        .insert(group_index);
+}
+
+/// Maps every distinct walk start to its bases and glob groups, deduplicating
+/// starts reached from base directories or recorded excluded directories.
+fn build_glob_starts(
+    root: &Path,
+    base_directories: &BTreeSet<PathBuf>,
+    excluded_directories: &BTreeSet<PathBuf>,
+    groups: &[GlobGroup],
+    groups_by_prefix: &BTreeMap<PathBuf, Vec<usize>>,
+) -> GlobStarts {
+    let mut starts = GlobStarts::new();
+    for (group_index, group) in groups.iter().enumerate() {
+        for base in base_directories {
+            add_glob_start(&mut starts, base, group_index, &group.literal_components);
+        }
+    }
     for directory in excluded_directories {
         let Ok(relative) = directory.strip_prefix(root) else {
             continue;
@@ -223,69 +321,51 @@ fn add_excluded_glob_bases(
             .components()
             .map(|component| component.as_os_str())
             .collect();
-        if components.len() < excluded_prefix.len() {
-            continue;
+        for suffix_start in (0..components.len()).rev() {
+            let suffix = components[suffix_start..]
+                .iter()
+                .fold(PathBuf::new(), |path, component| path.join(component));
+            let Some(group_indices) = groups_by_prefix.get(&suffix) else {
+                continue;
+            };
+            let mut base = root.to_path_buf();
+            for component in &components[..suffix_start] {
+                base.push(component);
+            }
+            for &group_index in group_indices {
+                add_glob_start(
+                    &mut starts,
+                    &base,
+                    group_index,
+                    &groups[group_index].literal_components,
+                );
+            }
         }
-        let split = components.len() - excluded_prefix.len();
-        let (base_components, suffix) = components.split_at(split);
-        let matches_prefix = suffix
-            .iter()
-            .zip(excluded_prefix)
-            .all(|(component, expected)| *component == OsStr::new(expected));
-        if !matches_prefix {
-            continue;
-        }
-        let mut base = root.to_path_buf();
-        for component in base_components {
-            base.push(component);
-        }
-        bases.insert(base);
     }
+    starts
 }
 
-fn collect_glob_skill_files(
-    canonical_root: &Path,
-    base: &Path,
-    literal_components: &[&str],
+fn matches_glob_group(
+    display: &str,
+    group: &GlobGroup,
+    globs: &[SkillGlob],
     excludes: &[String],
-    matcher: &GlobMatcher,
-    skill_files: &mut BTreeSet<PathBuf>,
-) -> Result<(), Error> {
-    let start = build_glob_start(base, literal_components);
-    let Ok(canonical_start) = start.canonicalize() else {
-        return Ok(());
-    };
-    if !canonical_start.starts_with(canonical_root) {
-        return Ok(());
-    }
-    for path in walk_files(&canonical_start, excludes, |_| {}) {
-        let path = path?;
-        let Some(file_name) = path.file_name() else {
-            continue;
-        };
-        if file_name != OsStr::new(SKILL_FILE_NAME) {
-            continue;
-        }
-        let Ok(relative) = path.strip_prefix(&canonical_start) else {
-            continue;
-        };
-        let path = start.join(relative);
-        let Some(display) = build_display_path(base, &path) else {
-            continue;
-        };
-        if matcher.is_match(&display) {
-            skill_files.insert(path);
-        }
-    }
-    Ok(())
+) -> bool {
+    crosses_only_literal_excluded_directories(display, &group.literal_components, excludes)
+        && group
+            .glob_indices
+            .iter()
+            .any(|&glob_index| globs[glob_index].matcher.is_match(display))
 }
 
+/// Walks each distinct literal-prefix start once, matching files against its
+/// attached glob groups; finding starts is O(E * D * log P) for excluded
+/// directories E, depth D and distinct excluded prefixes P.
 fn expand_skill_globs(
     root: &Path,
     base_directories: &BTreeSet<PathBuf>,
     excluded_directories: &BTreeSet<PathBuf>,
-    globs: &[&str],
-    matchers: &[GlobMatcher],
+    globs: &[SkillGlob],
     excludes: &[String],
     skill_files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
@@ -293,29 +373,44 @@ fn expand_skill_globs(
         path: root.to_path_buf(),
         message: error.to_string(),
     })?;
-    for (glob, matcher) in globs.iter().zip(matchers) {
-        let literal_components = collect_literal_components(glob);
-        let Some(excluded_index) = find_excluded_component_index(&literal_components, excludes)
-        else {
+    let (groups, groups_by_prefix) = build_glob_groups(globs, excludes);
+    let starts = build_glob_starts(
+        root,
+        base_directories,
+        excluded_directories,
+        &groups,
+        &groups_by_prefix,
+    );
+    for (start, base_groups) in &starts {
+        let Ok(canonical_start) = start.canonicalize() else {
             continue;
         };
-        let mut bases = base_directories.clone();
-        add_excluded_glob_bases(
-            &mut bases,
-            root,
-            &literal_components,
-            excluded_index,
-            excluded_directories,
-        );
-        for base in &bases {
-            collect_glob_skill_files(
-                &canonical_root,
-                base,
-                &literal_components,
-                excludes,
-                matcher,
-                skill_files,
-            )?;
+        if !canonical_start.starts_with(&canonical_root) {
+            continue;
+        }
+        for path in walk_files(&canonical_start, excludes, |_| {}) {
+            let path = path?;
+            let Some(file_name) = path.file_name() else {
+                continue;
+            };
+            if file_name != OsStr::new(SKILL_FILE_NAME) {
+                continue;
+            }
+            let Ok(relative) = path.strip_prefix(&canonical_start) else {
+                continue;
+            };
+            let mapped_path = start.join(relative);
+            let matched = base_groups.iter().any(|(base, group_indices)| {
+                let Some(display) = build_display_path(base, &mapped_path) else {
+                    return false;
+                };
+                group_indices.iter().any(|&group_index| {
+                    matches_glob_group(&display, &groups[group_index], globs, excludes)
+                })
+            });
+            if matched {
+                skill_files.insert(mapped_path);
+            }
         }
     }
     Ok(())
@@ -327,10 +422,15 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         .skills_glob
         .get_globs()
         .map_err(|message| build_config_error(PathBuf::from(CONFIG_FILE_NAME), message))?;
-    let matchers: Vec<GlobMatcher> = globs
+    let skill_globs = globs
         .iter()
-        .map(|glob| build_matcher(glob))
-        .collect::<Result<_, _>>()?;
+        .map(|glob| {
+            Ok::<SkillGlob, Error>(SkillGlob {
+                matcher: build_matcher(glob)?,
+                literal_components: collect_literal_components(glob),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut excluded_directories: BTreeSet<PathBuf> = BTreeSet::new();
     let mut skill_files: BTreeSet<PathBuf> = BTreeSet::new();
@@ -351,8 +451,7 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         root,
         &glob_bases,
         &excluded_directories,
-        &globs,
-        &matchers,
+        &skill_globs,
         &config.exclude,
         &mut skill_files,
     )?;
@@ -371,7 +470,13 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
             continue;
         };
         let skill = Skill { id, path: display };
-        match find_skill_owner(root, &path, &matchers, &agents_directories) {
+        match find_skill_owner(
+            root,
+            &path,
+            &skill_globs,
+            &config.exclude,
+            &agents_directories,
+        ) {
             SkillOwner::Unit(owner) => owned_skills.entry(owner).or_default().push(skill),
             SkillOwner::Orphan => orphans.push(skill),
             SkillOwner::Unmatched => continue,
