@@ -21,14 +21,6 @@ pub enum SkillGlobs {
 }
 
 impl SkillGlobs {
-    /// Returns every configured glob pattern.
-    pub fn get_globs(&self) -> &[String] {
-        match self {
-            Self::Single(glob) => std::slice::from_ref(glob),
-            Self::Multiple(globs) => globs,
-        }
-    }
-
     /// Returns the only glob pattern, or the reason the list cannot be used yet.
     pub fn get_single_glob(&self) -> Result<&str, &'static str> {
         match self {

@@ -6,7 +6,7 @@ use crate::common::constant::{
     SKILLS_GLOB_LIST_FIRST, UNKNOWN_FIELD_CONFIG_TOML,
 };
 use pudu::Error;
-use pudu::config::{Config, Thresholds, build_toml, read};
+use pudu::config::{Config, SkillGlobs, Thresholds, build_toml, read};
 use pudu::constant::{
     DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_NEAR_DUPLICATE_THRESHOLD,
     DEFAULT_REPEATED_IN_FILE_THRESHOLD, DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
@@ -48,13 +48,13 @@ fn unknown_fields_are_rejected() {
 #[test]
 fn skills_glob_list_parses() {
     let parsed: Config = toml::from_str(SKILLS_GLOB_LIST_CONFIG_TOML).expect("parse");
-    let globs: Vec<&str> = parsed
-        .skills_glob
-        .get_globs()
-        .iter()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(globs, vec![SKILLS_GLOB_LIST_FIRST, DEFAULT_SKILLS_GLOB]);
+    assert_eq!(
+        parsed.skills_glob,
+        SkillGlobs::Multiple(vec![
+            SKILLS_GLOB_LIST_FIRST.to_string(),
+            DEFAULT_SKILLS_GLOB.to_string(),
+        ])
+    );
 }
 
 #[test]
