@@ -95,11 +95,17 @@ pub const EXCLUDED_SKILL_GLOB_IDS: &[&str] = &["guide", "otti", "pudu"];
 /// Fixture tree with a broad glob and a copy inside node_modules.
 pub const CHECK_EXCLUDED_GLOB_COPY_PATH: &str = "tests/data/check/excluded_glob_copy";
 
+/// Directory named `sub` shared by test fixtures.
+pub const SUB_DIRECTORY: &str = "sub";
+
+/// Directory and skill name outside excluded directories in test fixtures.
+pub const VISIBLE_NAME: &str = "visible";
+
 /// Broad glob used to check excluded copies stay hidden.
 pub const EXCLUDED_GLOB_COPY_PATTERN: &str = "*/skills/*/SKILL.md";
 
 /// Skill id outside excluded directories in the excluded glob copy fixture.
-pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = "visible";
+pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = VISIBLE_NAME;
 
 /// Skill id inside node_modules in the excluded glob copy fixture.
 pub const EXCLUDED_GLOB_COPY_HIDDEN_ID: &str = "hidden";
@@ -168,7 +174,7 @@ pub const EXCLUDED_GLOB_OWNER_BROAD_GLOB: &str = "**/SKILL.md";
 pub const EXCLUDED_GLOB_OWNER_SKILL_PATH: &str = "sub/a/node_modules/skills/foo/SKILL.md";
 
 /// Directory of the sub unit in the excluded glob owner fixture.
-pub const EXCLUDED_GLOB_OWNER_SUB_DIRECTORY: &str = "sub";
+pub const EXCLUDED_GLOB_OWNER_SUB_DIRECTORY: &str = SUB_DIRECTORY;
 
 /// Excluded directory holding a symlink in symlink escape tests.
 pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";
@@ -219,13 +225,31 @@ pub const SYMLINK_EXCLUDED_GLOB: &str = "node_modules/*/SKILL.md";
 pub const SYMLINK_EXCLUDED_ANCESTOR: &str = "plain";
 
 /// Directory inside the root targeted by a symlinked excluded directory in tests.
-pub const SYMLINK_EXCLUDED_TARGET_DIRECTORY: &str = "visible";
+pub const SYMLINK_EXCLUDED_TARGET_DIRECTORY: &str = VISIBLE_NAME;
 
 /// Skill directory stored inside the target of a symlinked excluded directory.
 pub const SYMLINK_EXCLUDED_SKILL_DIRECTORY: &str = "linked";
 
 /// Display path of the orphan reached through a symlinked excluded directory.
 pub const SYMLINK_EXCLUDED_SKILL_PATH: &str = "plain/node_modules/linked/SKILL.md";
+
+/// Name of the symlink forming a literal prefix in symlink tests.
+pub const SYMLINK_PREFIX_LINK: &str = "alias";
+
+/// Parent directory reached by a symlinked prefix in symlink tests.
+pub const SYMLINK_PREFIX_TARGET_PARENT: &str = SUB_DIRECTORY;
+
+/// Child directory reached by a symlinked prefix in symlink tests.
+pub const SYMLINK_PREFIX_TARGET_DIRECTORY: &str = "a";
+
+/// Glob traversing a symlinked prefix before an excluded directory.
+pub const SYMLINK_PREFIX_EXCLUDED_GLOB: &str = "alias/node_modules/*/SKILL.md";
+
+/// Skill directory under the excluded directory reached through a symlinked prefix.
+pub const SYMLINK_PREFIX_SKILL_DIRECTORY: &str = "x";
+
+/// Display path of the orphan reached through a symlinked prefix and excluded directory.
+pub const SYMLINK_PREFIX_SKILL_PATH: &str = "plain/alias/node_modules/x/SKILL.md";
 
 /// Fixture tree with overlapping globs and one root unit.
 pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";

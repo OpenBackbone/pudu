@@ -24,6 +24,8 @@ use crate::common::constant::{
     SYMLINK_EXCLUDED_TARGET_DIRECTORY, SYMLINK_LITERAL_NON_SKILL_FILE,
     SYMLINK_LITERAL_NON_SKILL_GLOB, SYMLINK_LITERAL_SKILL_DIRECTORY, SYMLINK_LITERAL_SKILL_GLOB,
     SYMLINK_LITERAL_SKILL_TARGET, SYMLINK_LOOP_BACK, SYMLINK_LOOP_GLOB, SYMLINK_LOOP_LINK,
+    SYMLINK_PREFIX_EXCLUDED_GLOB, SYMLINK_PREFIX_LINK, SYMLINK_PREFIX_SKILL_DIRECTORY,
+    SYMLINK_PREFIX_SKILL_PATH, SYMLINK_PREFIX_TARGET_DIRECTORY, SYMLINK_PREFIX_TARGET_PARENT,
     SYMLINK_ROOT_DIRECTORY, SYMLINK_SKILL_DIRECTORY,
 };
 use pudu::config::{Config, SkillGlobs};
@@ -471,6 +473,68 @@ fn excluded_directory_symlink_outside_root_is_skipped() {
     let config = build_config_with_globs(&[SYMLINK_EXCLUDED_GLOB]);
     let scope = discover(&root, &config).expect("discover");
     assert_eq!(scope.units.len(), 1);
+    assert!(scope.units[0].skills.is_empty());
+    assert!(scope.orphans.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_prefix_before_excluded_directory_under_non_unit_ancestor_is_discovered() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let ancestor = root.join(SYMLINK_EXCLUDED_ANCESTOR);
+    let target = root
+        .join(SYMLINK_PREFIX_TARGET_PARENT)
+        .join(SYMLINK_PREFIX_TARGET_DIRECTORY);
+    let skill_directory = target
+        .join(SYMLINK_ESCAPE_DIRECTORY)
+        .join(SYMLINK_PREFIX_SKILL_DIRECTORY);
+    fs::create_dir_all(&ancestor).expect("create ancestor");
+    fs::create_dir_all(&skill_directory).expect("create target skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    fs::write(skill_directory.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write skill");
+    symlink(
+        PathBuf::from(PARENT_DIRECTORY_COMPONENT)
+            .join(SYMLINK_PREFIX_TARGET_PARENT)
+            .join(SYMLINK_PREFIX_TARGET_DIRECTORY),
+        ancestor.join(SYMLINK_PREFIX_LINK),
+    )
+    .expect("create prefix symlink");
+    let config = build_config_with_globs(&[SYMLINK_PREFIX_EXCLUDED_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    let orphans: Vec<(&str, &str)> = scope
+        .orphans
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        orphans,
+        vec![(SYMLINK_PREFIX_SKILL_DIRECTORY, SYMLINK_PREFIX_SKILL_PATH)]
+    );
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
+    assert!(scope.units[0].skills.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_prefix_outside_root_is_skipped() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let ancestor = root.join(SYMLINK_EXCLUDED_ANCESTOR);
+    let outside = temp.path().join(SYMLINK_ESCAPE_LINK);
+    let skill_directory = outside
+        .join(SYMLINK_ESCAPE_DIRECTORY)
+        .join(SYMLINK_PREFIX_SKILL_DIRECTORY);
+    fs::create_dir_all(&ancestor).expect("create ancestor");
+    fs::create_dir_all(&skill_directory).expect("create outside skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    fs::write(skill_directory.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write outside skill");
+    symlink(&outside, ancestor.join(SYMLINK_PREFIX_LINK)).expect("create prefix symlink");
+    let config = build_config_with_globs(&[SYMLINK_PREFIX_EXCLUDED_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
     assert!(scope.units[0].skills.is_empty());
     assert!(scope.orphans.is_empty());
 }

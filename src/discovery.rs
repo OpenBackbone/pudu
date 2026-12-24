@@ -102,13 +102,15 @@ fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     file_type.is_dir() || (file_type.is_symlink() && entry.path().is_dir())
 }
 
-fn walk_files<'a, F>(
+fn walk_files<'a, F, G>(
     start: &'a Path,
     excludes: &'a [String],
     mut on_excluded_directory: F,
+    mut on_symlink_directory: G,
 ) -> impl Iterator<Item = Result<PathBuf, Error>> + 'a
 where
     F: FnMut(&Path) + 'a,
+    G: FnMut(&Path) + 'a,
 {
     WalkDir::new(start)
         .into_iter()
@@ -126,7 +128,13 @@ where
             });
             match entry {
                 Ok(entry) if entry.file_type().is_file() => Some(Ok(entry.into_path())),
-                Ok(_) => None,
+                Ok(entry) => {
+                    let path = entry.path();
+                    if entry.file_type().is_symlink() && path.is_dir() {
+                        on_symlink_directory(path);
+                    }
+                    None
+                }
                 Err(error) => Some(Err(error)),
             }
         })
@@ -141,11 +149,19 @@ fn collect_walked_files(
     excludes: &[String],
     agents_directories: &mut BTreeMap<PathBuf, String>,
     excluded_directories: &mut BTreeSet<PathBuf>,
+    symlink_directories: &mut BTreeSet<PathBuf>,
     skill_files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
-    for path in walk_files(root, excludes, |path| {
-        excluded_directories.insert(path.to_path_buf());
-    }) {
+    for path in walk_files(
+        root,
+        excludes,
+        |path| {
+            excluded_directories.insert(path.to_path_buf());
+        },
+        |path| {
+            symlink_directories.insert(path.to_path_buf());
+        },
+    ) {
         let path = path?;
         let Some(file_name) = path.file_name() else {
             continue;
@@ -405,11 +421,26 @@ fn build_glob_starts(
     canonical_root: &Path,
     base_directories: &BTreeSet<PathBuf>,
     excluded_directories: &BTreeSet<PathBuf>,
+    symlink_directories: &BTreeSet<PathBuf>,
     literal_trie: &GlobTailTrie,
     tails_by_prefix: &BTreeMap<PathBuf, GlobTailTrie>,
 ) -> GlobStarts {
     let mut starts = GlobStarts::new();
-    for base in base_directories {
+    let mut literal_bases = base_directories.clone();
+    for symlink in symlink_directories {
+        for base in symlink.ancestors() {
+            if !base.starts_with(root) {
+                break;
+            }
+            if is_directory_inside_root(base, canonical_root) {
+                literal_bases.insert(base.to_path_buf());
+            }
+            if base == root {
+                break;
+            }
+        }
+    }
+    for base in &literal_bases {
         collect_existing_glob_starts(&mut starts, base, base, literal_trie, canonical_root);
     }
     for directory in excluded_directories {
@@ -456,6 +487,7 @@ fn expand_skill_globs(
     root: &Path,
     base_directories: &BTreeSet<PathBuf>,
     excluded_directories: &BTreeSet<PathBuf>,
+    symlink_directories: &BTreeSet<PathBuf>,
     globs: &[SkillGlob],
     excludes: &[String],
     skill_files: &mut BTreeSet<PathBuf>,
@@ -470,6 +502,7 @@ fn expand_skill_globs(
         &canonical_root,
         base_directories,
         excluded_directories,
+        symlink_directories,
         &literal_trie,
         &tails_by_prefix,
     );
@@ -480,7 +513,7 @@ fn expand_skill_globs(
         if !canonical_start.starts_with(&canonical_root) {
             continue;
         }
-        for path in walk_files(&canonical_start, excludes, |_| {}) {
+        for path in walk_files(&canonical_start, excludes, |_| {}, |_| {}) {
             let path = path?;
             let Ok(relative) = path.strip_prefix(&canonical_start) else {
                 continue;
@@ -529,12 +562,14 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut excluded_directories: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut symlink_directories: BTreeSet<PathBuf> = BTreeSet::new();
     let mut skill_files: BTreeSet<PathBuf> = BTreeSet::new();
     collect_walked_files(
         root,
         &config.exclude,
         &mut agents_directories,
         &mut excluded_directories,
+        &mut symlink_directories,
         &mut skill_files,
     )?;
 
@@ -547,6 +582,7 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         root,
         &glob_bases,
         &excluded_directories,
+        &symlink_directories,
         &skill_globs,
         &config.exclude,
         &mut skill_files,
