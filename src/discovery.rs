@@ -82,13 +82,23 @@ fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     is_excluded_name(name.as_ref(), excludes)
 }
 
-fn walk_files<'a>(
+fn walk_files<'a, F>(
     start: &'a Path,
     excludes: &'a [String],
-) -> impl Iterator<Item = Result<PathBuf, Error>> + 'a {
+    mut on_excluded_directory: F,
+) -> impl Iterator<Item = Result<PathBuf, Error>> + 'a
+where
+    F: FnMut(&Path) + 'a,
+{
     WalkDir::new(start)
         .into_iter()
-        .filter_entry(|entry| !should_exclude(entry, excludes))
+        .filter_entry(move |entry| {
+            if !should_exclude(entry, excludes) {
+                return true;
+            }
+            on_excluded_directory(entry.path());
+            false
+        })
         .filter_map(move |entry| {
             let entry = entry.map_err(|error| Error::Walk {
                 path: start.to_path_buf(),
@@ -106,9 +116,12 @@ fn collect_walked_files(
     root: &Path,
     excludes: &[String],
     agents_directories: &mut BTreeMap<PathBuf, String>,
+    excluded_directories: &mut BTreeSet<PathBuf>,
     skill_files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
-    for path in walk_files(root, excludes) {
+    for path in walk_files(root, excludes, |path| {
+        excluded_directories.insert(path.to_path_buf());
+    }) {
         let path = path?;
         let Some(file_name) = path.file_name() else {
             continue;
@@ -185,10 +198,49 @@ fn build_glob_start(base: &Path, literal_components: &[&str]) -> PathBuf {
         .fold(base.to_path_buf(), |path, component| path.join(component))
 }
 
-fn should_expand_glob(literal_components: &[&str], excludes: &[String]) -> bool {
+fn find_excluded_component_index(
+    literal_components: &[&str],
+    excludes: &[String],
+) -> Option<usize> {
     literal_components
         .iter()
-        .any(|component| is_excluded_name(component, excludes))
+        .position(|component| is_excluded_name(component, excludes))
+}
+
+fn add_excluded_glob_bases(
+    bases: &mut BTreeSet<PathBuf>,
+    root: &Path,
+    literal_components: &[&str],
+    excluded_index: usize,
+    excluded_directories: &BTreeSet<PathBuf>,
+) {
+    let excluded_prefix = &literal_components[..=excluded_index];
+    for directory in excluded_directories {
+        let Ok(relative) = directory.strip_prefix(root) else {
+            continue;
+        };
+        let components: Vec<&OsStr> = relative
+            .components()
+            .map(|component| component.as_os_str())
+            .collect();
+        if components.len() < excluded_prefix.len() {
+            continue;
+        }
+        let split = components.len() - excluded_prefix.len();
+        let (base_components, suffix) = components.split_at(split);
+        let matches_prefix = suffix
+            .iter()
+            .zip(excluded_prefix)
+            .all(|(component, expected)| *component == OsStr::new(expected));
+        if !matches_prefix {
+            continue;
+        }
+        let mut base = root.to_path_buf();
+        for component in base_components {
+            base.push(component);
+        }
+        bases.insert(base);
+    }
 }
 
 fn collect_glob_skill_files(
@@ -206,7 +258,7 @@ fn collect_glob_skill_files(
     if !canonical_start.starts_with(canonical_root) {
         return Ok(());
     }
-    for path in walk_files(&canonical_start, excludes) {
+    for path in walk_files(&canonical_start, excludes, |_| {}) {
         let path = path?;
         let Some(file_name) = path.file_name() else {
             continue;
@@ -230,7 +282,8 @@ fn collect_glob_skill_files(
 
 fn expand_skill_globs(
     root: &Path,
-    bases: &BTreeSet<PathBuf>,
+    base_directories: &BTreeSet<PathBuf>,
+    excluded_directories: &BTreeSet<PathBuf>,
     globs: &[&str],
     matchers: &[GlobMatcher],
     excludes: &[String],
@@ -242,10 +295,19 @@ fn expand_skill_globs(
     })?;
     for (glob, matcher) in globs.iter().zip(matchers) {
         let literal_components = collect_literal_components(glob);
-        if !should_expand_glob(&literal_components, excludes) {
+        let Some(excluded_index) = find_excluded_component_index(&literal_components, excludes)
+        else {
             continue;
-        }
-        for base in bases {
+        };
+        let mut bases = base_directories.clone();
+        add_excluded_glob_bases(
+            &mut bases,
+            root,
+            &literal_components,
+            excluded_index,
+            excluded_directories,
+        );
+        for base in &bases {
             collect_glob_skill_files(
                 &canonical_root,
                 base,
@@ -270,11 +332,13 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         .map(|glob| build_matcher(glob))
         .collect::<Result<_, _>>()?;
     let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut excluded_directories: BTreeSet<PathBuf> = BTreeSet::new();
     let mut skill_files: BTreeSet<PathBuf> = BTreeSet::new();
     collect_walked_files(
         root,
         &config.exclude,
         &mut agents_directories,
+        &mut excluded_directories,
         &mut skill_files,
     )?;
 
@@ -286,6 +350,7 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
     expand_skill_globs(
         root,
         &glob_bases,
+        &excluded_directories,
         &globs,
         &matchers,
         &config.exclude,

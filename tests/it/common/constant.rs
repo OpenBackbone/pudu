@@ -62,9 +62,6 @@ pub const MULTI_GLOB_SECOND_SKILL_PATH: &str = "second/skills/beta/SKILL.md";
 /// Fixture tree with skills under two separate directories.
 pub const CHECK_MULTI_GLOB_PATH: &str = "tests/data/check/multi_glob";
 
-/// Fixture tree with the same skill id under two directories.
-pub const CHECK_DUPLICATE_SKILL_ID_PATH: &str = "tests/data/check/duplicate_skill_id";
-
 /// Fixture tree with the same skill id under three directories.
 pub const CHECK_DUPLICATE_SKILL_ID_THREE_PATH: &str = "tests/data/check/duplicate_skill_id_three";
 
@@ -106,6 +103,33 @@ pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = "visible";
 
 /// Skill id inside node_modules in the excluded glob copy fixture.
 pub const EXCLUDED_GLOB_COPY_HIDDEN_ID: &str = "hidden";
+
+/// Fixture tree with excluded glob matches below root and non-unit ancestors.
+pub const EXCLUDED_GLOB_ANCESTORS_PATH: &str = "tests/data/check/excluded_glob_ancestors";
+
+/// Glob matching skills inside node_modules relative to an ancestor.
+pub const EXCLUDED_GLOB_ANCESTOR_GLOB: &str = "node_modules/skills/*/SKILL.md";
+
+/// Orphan skill id directly under the root's node_modules.
+pub const EXCLUDED_GLOB_ROOT_ORPHAN_ID: &str = "root-skill";
+
+/// Display path of the orphan skill under the root's node_modules.
+pub const EXCLUDED_GLOB_ROOT_ORPHAN_PATH: &str = "node_modules/skills/root-skill/SKILL.md";
+
+/// Orphan skill id under a non-unit ancestor's node_modules.
+pub const EXCLUDED_GLOB_SUB_ORPHAN_ID: &str = "foo";
+
+/// Display path of the orphan skill under a non-unit ancestor's node_modules.
+pub const EXCLUDED_GLOB_SUB_ORPHAN_PATH: &str = "sub/node_modules/skills/foo/SKILL.md";
+
+/// Directory of the unit in the excluded glob ancestors fixture.
+pub const EXCLUDED_GLOB_UNIT_DIRECTORY: &str = "unit";
+
+/// Skill id owned by a unit from its node_modules directory.
+pub const EXCLUDED_GLOB_UNIT_SKILL_ID: &str = "unit-skill";
+
+/// Display path of the skill owned by a unit from its node_modules directory.
+pub const EXCLUDED_GLOB_UNIT_SKILL_PATH: &str = "unit/node_modules/skills/unit-skill/SKILL.md";
 
 /// Excluded directory holding a symlink in symlink escape tests.
 pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";

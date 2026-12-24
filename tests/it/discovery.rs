@@ -5,7 +5,10 @@ use crate::common::build_fixture_path;
 use crate::common::constant::{
     AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH,
     CHECK_MULTI_GLOB_PATH, CHECK_OVERLAPPING_GLOB_PATH, DUPLICATE_SKILL_ID,
-    EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID,
+    EXCLUDED_GLOB_ANCESTOR_GLOB, EXCLUDED_GLOB_ANCESTORS_PATH, EXCLUDED_GLOB_COPY_HIDDEN_ID,
+    EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID, EXCLUDED_GLOB_ROOT_ORPHAN_ID,
+    EXCLUDED_GLOB_ROOT_ORPHAN_PATH, EXCLUDED_GLOB_SUB_ORPHAN_ID, EXCLUDED_GLOB_SUB_ORPHAN_PATH,
+    EXCLUDED_GLOB_UNIT_DIRECTORY, EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH,
     EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI,
     EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
     MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
@@ -140,6 +143,49 @@ fn globs_find_skills_inside_excluded_directories() {
         .collect();
     assert_eq!(ids, EXCLUDED_SKILL_GLOB_IDS);
     assert!(scope.orphans.is_empty());
+}
+
+#[test]
+fn excluded_glob_expands_from_non_unit_ancestor() {
+    let config = build_config_with_globs(&[EXCLUDED_GLOB_ANCESTOR_GLOB]);
+    let root = build_fixture_path(EXCLUDED_GLOB_ANCESTORS_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    let orphans: Vec<(&str, &str)> = scope
+        .orphans
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        orphans,
+        vec![
+            (EXCLUDED_GLOB_ROOT_ORPHAN_ID, EXCLUDED_GLOB_ROOT_ORPHAN_PATH),
+            (EXCLUDED_GLOB_SUB_ORPHAN_ID, EXCLUDED_GLOB_SUB_ORPHAN_PATH),
+        ]
+    );
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, EXCLUDED_GLOB_UNIT_DIRECTORY);
+}
+
+#[test]
+fn excluded_glob_still_finds_root_and_unit_skills() {
+    let config = build_config_with_globs(&[EXCLUDED_GLOB_ANCESTOR_GLOB]);
+    let root = build_fixture_path(EXCLUDED_GLOB_ANCESTORS_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, EXCLUDED_GLOB_UNIT_DIRECTORY);
+    let unit_skills: Vec<(&str, &str)> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        unit_skills,
+        vec![(EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH)]
+    );
+    assert!(scope.orphans.iter().any(|skill| {
+        skill.id.as_str() == EXCLUDED_GLOB_ROOT_ORPHAN_ID
+            && skill.path.as_str() == EXCLUDED_GLOB_ROOT_ORPHAN_PATH
+    }));
 }
 
 #[test]
