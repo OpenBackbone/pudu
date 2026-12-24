@@ -179,8 +179,8 @@ The existing `skill_skill` and `agents_skill` keys keep their names.
 `skills_glob` takes one glob string or a list of globs, for example
 `skills_glob = ["playbook/skills/*/SKILL.md", "apps/pudu/skills/*/SKILL.md"]`.
 Every glob is matched relative to each unit directory. Directories in `exclude`
-are skipped during discovery, but a skill file matched by a `skills_glob` pattern
-is still found when its directory is excluded.
+are skipped during discovery; a skill inside an excluded directory is found only
+when the glob names the excluded directory literally.
 
 Each finding prints an `id`. When a semantic match (`repeated-in-skills`,
 `agents-restates-skill`, `repeated-in-file`) is intended, accept it with

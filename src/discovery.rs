@@ -81,6 +81,50 @@ fn should_exclude(entry: &DirEntry, excludes: &[String]) -> bool {
     is_excluded_name(name.as_ref(), excludes)
 }
 
+fn walk_files<'a>(
+    start: &'a Path,
+    excludes: &'a [String],
+) -> impl Iterator<Item = Result<PathBuf, Error>> + 'a {
+    WalkDir::new(start)
+        .into_iter()
+        .filter_entry(|entry| !should_exclude(entry, excludes))
+        .filter_map(move |entry| {
+            let entry = entry.map_err(|error| Error::Walk {
+                path: start.to_path_buf(),
+                message: error.to_string(),
+            });
+            match entry {
+                Ok(entry) if entry.file_type().is_file() => Some(Ok(entry.into_path())),
+                Ok(_) => None,
+                Err(error) => Some(Err(error)),
+            }
+        })
+}
+
+fn collect_walked_files(
+    root: &Path,
+    excludes: &[String],
+    agents_directories: &mut BTreeMap<PathBuf, String>,
+    skill_files: &mut BTreeSet<PathBuf>,
+) -> Result<(), Error> {
+    for path in walk_files(root, excludes) {
+        let path = path?;
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name == AGENTS_FILE_NAME
+            && let (Some(parent), Some(display)) = (path.parent(), build_display_path(root, &path))
+        {
+            agents_directories.insert(parent.to_path_buf(), display);
+        }
+        if name == SKILL_FILE_NAME {
+            skill_files.insert(path);
+        }
+    }
+    Ok(())
+}
+
 fn matches_any_matcher(matchers: &[GlobMatcher], display: &str) -> bool {
     matchers.iter().any(|matcher| matcher.is_match(display))
 }
@@ -128,6 +172,7 @@ fn should_expand_glob(literal_components: &[&str], excludes: &[String]) -> bool 
 }
 
 fn collect_glob_skill_files(
+    canonical_root: &Path,
     base: &Path,
     literal_components: &[&str],
     excludes: &[String],
@@ -135,25 +180,25 @@ fn collect_glob_skill_files(
     skill_files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
     let start = build_glob_start(base, literal_components);
-    if !start.exists() {
+    let Ok(canonical_start) = start.canonicalize() else {
+        return Ok(());
+    };
+    if !canonical_start.starts_with(canonical_root) {
         return Ok(());
     }
-    let walker = WalkDir::new(&start)
-        .into_iter()
-        .filter_entry(|entry| !should_exclude(entry, excludes));
-    for entry in walker {
-        let entry = entry.map_err(|error| Error::Walk {
-            path: start.clone(),
-            message: error.to_string(),
-        })?;
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().into_owned();
+    for path in walk_files(&canonical_start, excludes) {
+        let path = path?;
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if name != SKILL_FILE_NAME {
             continue;
         }
-        let path = entry.into_path();
+        let Ok(relative) = path.strip_prefix(&canonical_start) else {
+            continue;
+        };
+        let path = start.join(relative);
         let Some(display) = build_display_path(base, &path) else {
             continue;
         };
@@ -165,19 +210,31 @@ fn collect_glob_skill_files(
 }
 
 fn expand_skill_globs(
+    root: &Path,
     bases: &BTreeSet<PathBuf>,
     globs: &[&str],
     matchers: &[GlobMatcher],
     excludes: &[String],
     skill_files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
+    let canonical_root = root.canonicalize().map_err(|error| Error::Walk {
+        path: root.to_path_buf(),
+        message: error.to_string(),
+    })?;
     for (glob, matcher) in globs.iter().zip(matchers) {
         let literal_components = collect_literal_components(glob);
         if !should_expand_glob(&literal_components, excludes) {
             continue;
         }
         for base in bases {
-            collect_glob_skill_files(base, &literal_components, excludes, matcher, skill_files)?;
+            collect_glob_skill_files(
+                &canonical_root,
+                base,
+                &literal_components,
+                excludes,
+                matcher,
+                skill_files,
+            )?;
         }
     }
     Ok(())
@@ -195,32 +252,12 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         .collect::<Result<_, _>>()?;
     let mut agents_directories: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut skill_files: BTreeSet<PathBuf> = BTreeSet::new();
-
-    {
-        let walker = WalkDir::new(root)
-            .into_iter()
-            .filter_entry(|entry| !should_exclude(entry, &config.exclude));
-        for entry in walker {
-            let entry = entry.map_err(|error| Error::Walk {
-                path: root.to_path_buf(),
-                message: error.to_string(),
-            })?;
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = entry.into_path();
-            if name == AGENTS_FILE_NAME
-                && let (Some(parent), Some(display)) =
-                    (path.parent(), build_display_path(root, &path))
-            {
-                agents_directories.insert(parent.to_path_buf(), display);
-            }
-            if name == SKILL_FILE_NAME {
-                skill_files.insert(path);
-            }
-        }
-    }
+    collect_walked_files(
+        root,
+        &config.exclude,
+        &mut agents_directories,
+        &mut skill_files,
+    )?;
 
     let mut glob_bases = BTreeSet::new();
     glob_bases.insert(root.to_path_buf());
@@ -228,6 +265,7 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
         glob_bases.insert(directory.clone());
     }
     expand_skill_globs(
+        root,
         &glob_bases,
         &globs,
         &matchers,

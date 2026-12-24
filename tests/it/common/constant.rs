@@ -32,6 +32,9 @@ pub const SKILLS_GLOB_EMPTY_CONFIG_PATH: &str = "tests/data/config/skills_glob_e
 /// Path of the configuration fixture with a parent-directory glob.
 pub const SKILLS_GLOB_PARENT_CONFIG_PATH: &str = "tests/data/config/skills_glob_parent.toml";
 
+/// Path of the configuration fixture with an absolute glob.
+pub const SKILLS_GLOB_ABSOLUTE_CONFIG_PATH: &str = "tests/data/config/skills_glob_absolute.toml";
+
 /// Path of the configuration fixture with two skill globs.
 pub const MULTI_GLOB_CONFIG_PATH: &str = "tests/data/config/multi_glob.toml";
 
@@ -107,6 +110,18 @@ pub const EXCLUDED_GLOB_COPY_SKILL_ID: &str = "visible";
 /// Skill id inside node_modules in the excluded glob copy fixture.
 pub const EXCLUDED_GLOB_COPY_HIDDEN_ID: &str = "hidden";
 
+/// Excluded directory holding a symlink in symlink escape tests.
+pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";
+
+/// Symlink name pointing outside the root in symlink escape tests.
+pub const SYMLINK_ESCAPE_LINK: &str = "outside";
+
+/// Glob following a symlink inside an excluded directory.
+pub const SYMLINK_ESCAPE_GLOB: &str = "node_modules/outside/skills/*/SKILL.md";
+
+/// Skill id stored outside the root in symlink escape tests.
+pub const SYMLINK_ESCAPE_SKILL_ID: &str = "escaped";
+
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
 
@@ -137,6 +152,9 @@ pub const BETA_SKILL_PATH: &str = ".opencode/skills/beta-skill/SKILL.md";
 
 /// Minimal skill file content in CLI grouping tests.
 pub const SKILL_SOURCE: &str = "# Skill\n";
+
+/// Minimal AGENTS.md content in tests.
+pub const AGENTS_SOURCE: &str = "# Rules\n";
 
 /// Block carrying the shared sentence in repeated-sentence tests.
 pub const REPEATED_SENTENCE_BLOCK: &str =

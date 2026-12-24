@@ -30,6 +30,9 @@ pub const EMPTY_SKILLS_GLOBS_MESSAGE: &str = "skills_glob must contain at least 
 /// Error message for a glob pattern containing a parent-directory component.
 pub const GLOB_PARENT_DIRECTORY_MESSAGE: &str = "skills_glob must not contain '..' path components";
 
+/// Error message for an absolute glob pattern.
+pub const GLOB_ABSOLUTE_MESSAGE: &str = "skills_glob must not be an absolute path";
+
 /// Path component that refers to the parent directory.
 pub const PARENT_DIRECTORY_COMPONENT: &str = "..";
 

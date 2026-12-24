@@ -3,15 +3,20 @@
 use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH,
-    EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID,
-    EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI,
-    EXCLUDED_SKILL_GLOB_PLAYBOOK, EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST,
-    MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND,
-    MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, SKILLS_GLOB_EMPTY_CONFIG_TOML,
+    AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH,
+    CHECK_MULTI_GLOB_PATH, EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN,
+    EXCLUDED_GLOB_COPY_SKILL_ID, EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS,
+    EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PLAYBOOK, EXCLUDED_SKILL_GLOB_PUDU,
+    FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH,
+    MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, SKILL_SOURCE,
+    SKILLS_GLOB_EMPTY_CONFIG_TOML, SYMLINK_ESCAPE_DIRECTORY, SYMLINK_ESCAPE_GLOB,
+    SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
 };
 use pudu::config::{Config, SkillGlobs};
-use pudu::constant::{DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE, ROOT_DISPLAY};
+use pudu::constant::{
+    AGENTS_FILE_NAME, DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE, ROOT_DISPLAY,
+    SKILL_FILE_NAME,
+};
 use pudu::discovery::{build_matcher, discover};
 
 #[test]
@@ -129,5 +134,28 @@ fn globs_find_skills_inside_excluded_directories() {
         .map(|skill| skill.id.as_str())
         .collect();
     assert_eq!(ids, EXCLUDED_SKILL_GLOB_IDS);
+    assert!(scope.orphans.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn glob_start_symlink_outside_root_is_skipped() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join("root");
+    let outside = temp.path().join("outside");
+    let excluded_directory = root.join(SYMLINK_ESCAPE_DIRECTORY);
+    let outside_skill = outside.join("skills").join(SYMLINK_ESCAPE_SKILL_ID);
+    fs::create_dir_all(&excluded_directory).expect("create excluded directory");
+    fs::create_dir_all(&outside_skill).expect("create outside skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    fs::write(outside_skill.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write outside skill");
+    symlink(&outside, excluded_directory.join(SYMLINK_ESCAPE_LINK)).expect("create symlink");
+    let config = build_config_with_globs(&[SYMLINK_ESCAPE_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert!(scope.units[0].skills.is_empty());
     assert!(scope.orphans.is_empty());
 }

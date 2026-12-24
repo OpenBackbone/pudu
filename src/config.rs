@@ -5,7 +5,8 @@ use crate::constant::{
     CONFIG_FILE_NAME, DEFAULT_AGENTS_SKILL_THRESHOLD, DEFAULT_EXCLUDES, DEFAULT_MIN_WORDS,
     DEFAULT_NEAR_DUPLICATE_THRESHOLD, DEFAULT_QUERY_THRESHOLD, DEFAULT_REPEATED_IN_FILE_THRESHOLD,
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB, EMPTY_SKILLS_GLOBS_MESSAGE,
-    GLOB_PARENT_DIRECTORY_MESSAGE, PARENT_DIRECTORY_COMPONENT, PATH_SEPARATOR,
+    GLOB_ABSOLUTE_MESSAGE, GLOB_PARENT_DIRECTORY_MESSAGE, PARENT_DIRECTORY_COMPONENT,
+    PATH_SEPARATOR,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -28,13 +29,16 @@ impl SkillGlobs {
             Self::Multiple(globs) if globs.is_empty() => return Err(EMPTY_SKILLS_GLOBS_MESSAGE),
             Self::Multiple(globs) => globs.iter().map(String::as_str).collect(),
         };
-        match globs
+        if globs
             .iter()
             .any(|glob| contains_parent_directory_component(glob))
         {
-            true => Err(GLOB_PARENT_DIRECTORY_MESSAGE),
-            false => Ok(globs),
+            return Err(GLOB_PARENT_DIRECTORY_MESSAGE);
         }
+        if globs.iter().any(|glob| glob.starts_with(PATH_SEPARATOR)) {
+            return Err(GLOB_ABSOLUTE_MESSAGE);
+        }
+        Ok(globs)
     }
 }
 
