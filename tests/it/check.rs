@@ -21,7 +21,7 @@ use crate::common::constant::{
     PARAGRAPH_CODE_NORMALIZED, PARAGRAPH_SKILL_NORMALIZED, PARAGRAPH_TABLE_ROW_NORMALIZED,
     REPEATED_SENTENCE, REPEATED_SENTENCE_NORMALIZED, REPEATED_SENTENCE_OTHER_BLOCK, SKILL_SOURCE,
     SYMLINK_ESCAPE_DIRECTORY, SYMLINK_EXCLUDED_GLOB, SYMLINK_ROOT_DIRECTORY, SYMLINK_SELF_LINK,
-    SYMLINK_SELF_SKILL_DIRECTORY, SYMLINK_SELF_SKILL_PATH, SYMLINK_SELF_TARGET, THIRD_SKILL_GLOB,
+    SYMLINK_SELF_SKILL_PATH, THIRD_SKILL_GLOB,
 };
 use crate::common::embedding::FixedEmbedder;
 use pudu::check::{Analysis, analyze};
@@ -269,13 +269,11 @@ fn multi_glob_fixture_has_no_duplicate_skill_ids() {
 fn self_referential_symlink_does_not_duplicate_skill_id() {
     let temp = tempfile::tempdir().expect("temp dir");
     let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
-    let skill_directory = root
-        .join(SYMLINK_ESCAPE_DIRECTORY)
-        .join(SYMLINK_SELF_SKILL_DIRECTORY);
+    let skill_directory = root.join(SYMLINK_ESCAPE_DIRECTORY).join(DUPLICATE_SKILL_ID);
     fs::create_dir_all(&skill_directory).expect("create skill directory");
     fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
     fs::write(skill_directory.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write skill");
-    symlink(SYMLINK_SELF_TARGET, root.join(SYMLINK_SELF_LINK)).expect("create self symlink");
+    symlink(ROOT_DISPLAY, root.join(SYMLINK_SELF_LINK)).expect("create self symlink");
     let config = build_config_with_globs(&[SYMLINK_EXCLUDED_GLOB]);
     let analysis = analyze(&root, &config, None).expect("analyze");
     assert_eq!(analysis.scope.units.len(), 1);
@@ -285,10 +283,7 @@ fn self_referential_symlink_does_not_duplicate_skill_id() {
         .iter()
         .map(|skill| (skill.id.as_str(), skill.path.as_str()))
         .collect();
-    assert_eq!(
-        skills,
-        vec![(SYMLINK_SELF_SKILL_DIRECTORY, SYMLINK_SELF_SKILL_PATH)]
-    );
+    assert_eq!(skills, vec![(DUPLICATE_SKILL_ID, SYMLINK_SELF_SKILL_PATH)]);
     assert!(analysis.scope.orphans.is_empty());
     assert!(get_findings_for_rule(&analysis.findings, RULE_DUPLICATE_SKILL_ID).is_empty());
 }

@@ -254,12 +254,6 @@ pub const SYMLINK_PREFIX_SKILL_PATH: &str = "plain/alias/node_modules/x/SKILL.md
 /// Name of a self-referential symlink in symlink tests.
 pub const SYMLINK_SELF_LINK: &str = "self";
 
-/// Current directory component targeted by a self-referential symlink in tests.
-pub const SYMLINK_SELF_TARGET: &str = ".";
-
-/// Skill directory under an excluded directory in self-symlink tests.
-pub const SYMLINK_SELF_SKILL_DIRECTORY: &str = "shared";
-
 /// Display path of the skill under an excluded directory in self-symlink tests.
 pub const SYMLINK_SELF_SKILL_PATH: &str = "node_modules/shared/SKILL.md";
 
