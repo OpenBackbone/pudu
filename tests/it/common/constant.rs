@@ -125,6 +125,24 @@ pub const EXCLUDED_GLOB_ROOT_ORPHAN_PATH: &str = "node_modules/skills/root-skill
 /// Skill id under node_modules in excluded glob fixtures.
 pub const EXCLUDED_GLOB_FOO_SKILL_ID: &str = "foo";
 
+/// Literal file glob matching the orphan under a non-unit ancestor's node_modules.
+pub const EXCLUDED_GLOB_LITERAL_FILE_GLOB: &str = "node_modules/skills/foo/SKILL.md";
+
+/// Fixture tree testing case-sensitive excluded glob matching.
+pub const CHECK_EXCLUDED_GLOB_CASE_PATH: &str = "tests/data/check/excluded_glob_case";
+
+/// Glob naming `Skills` with wrong case for the fixture's `skills` directory.
+pub const EXCLUDED_GLOB_CASE_WRONG_GLOB: &str = "node_modules/Skills/*/SKILL.md";
+
+/// Glob matching the correctly cased sibling directory in the case fixture.
+pub const EXCLUDED_GLOB_CASE_OTHER_GLOB: &str = "node_modules/other/*/SKILL.md";
+
+/// Skill id found through the correctly cased glob in the case fixture.
+pub const EXCLUDED_GLOB_CASE_OTHER_SKILL_ID: &str = "bar";
+
+/// Display path of the skill found through the correctly cased glob.
+pub const EXCLUDED_GLOB_CASE_OTHER_SKILL_PATH: &str = "node_modules/other/bar/SKILL.md";
+
 /// Display path of the orphan skill under a non-unit ancestor's node_modules.
 pub const EXCLUDED_GLOB_SUB_ORPHAN_PATH: &str = "sub/node_modules/skills/foo/SKILL.md";
 
@@ -155,14 +173,29 @@ pub const EXCLUDED_GLOB_OWNER_SUB_DIRECTORY: &str = "sub";
 /// Excluded directory holding a symlink in symlink escape tests.
 pub const SYMLINK_ESCAPE_DIRECTORY: &str = "node_modules";
 
-/// Symlink name pointing outside the root in symlink escape tests.
+/// Name shared by the outside directory and the symlink pointing to it in symlink tests.
 pub const SYMLINK_ESCAPE_LINK: &str = "outside";
+
+/// Name of the checked root directory in symlink test temp trees.
+pub const SYMLINK_ROOT_DIRECTORY: &str = "root";
+
+/// Name of the directory holding symlink test skills.
+pub const SYMLINK_SKILL_DIRECTORY: &str = "skills";
 
 /// Glob following a symlink inside an excluded directory.
 pub const SYMLINK_ESCAPE_GLOB: &str = "node_modules/outside/skills/*/SKILL.md";
 
 /// Skill id stored outside the root in symlink escape tests.
 pub const SYMLINK_ESCAPE_SKILL_ID: &str = "escaped";
+
+/// Symlink name inside node_modules pointing outside the root in symlink loop tests.
+pub const SYMLINK_LOOP_LINK: &str = "link";
+
+/// Symlink name outside the root pointing back inside in symlink loop tests.
+pub const SYMLINK_LOOP_BACK: &str = "back";
+
+/// Glob following the symlink loop path.
+pub const SYMLINK_LOOP_GLOB: &str = "node_modules/link/back/*/SKILL.md";
 
 /// Fixture tree with overlapping globs and one root unit.
 pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";

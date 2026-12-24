@@ -46,18 +46,14 @@ pub struct Scope {
 struct SkillGlob {
     matcher: GlobMatcher,
     literal_components: Vec<String>,
+    literal_is_complete: bool,
 }
 
-/// Globs sharing the same leading literal path components, and so the same walk start.
-struct GlobGroup {
-    literal_components: Vec<String>,
-    glob_indices: Vec<usize>,
-}
-
-/// Literal path components after an excluded prefix, grouped into a trie.
+/// Literal glob path components grouped into a trie.
 #[derive(Default)]
 struct GlobTailTrie {
-    group_index: Option<usize>,
+    directory_group: Option<usize>,
+    file_group: Option<usize>,
     children: BTreeMap<String, GlobTailTrie>,
 }
 
@@ -232,16 +228,19 @@ fn find_skill_owner(
     }
 }
 
-fn collect_literal_components(pattern: &str) -> Vec<String> {
-    pattern
-        .split(PATH_SEPARATOR)
-        .take_while(|component| {
-            !component
-                .chars()
-                .any(|character| GLOB_SPECIAL_CHARACTERS.contains(&character))
-        })
-        .map(|component| component.to_string())
-        .collect()
+/// Collects leading literal components and reports whether they cover the whole pattern.
+fn collect_literal_components(pattern: &str) -> (Vec<String>, bool) {
+    let mut components = Vec::new();
+    for component in pattern.split(PATH_SEPARATOR) {
+        if component
+            .chars()
+            .any(|character| GLOB_SPECIAL_CHARACTERS.contains(&character))
+        {
+            return (components, false);
+        }
+        components.push(component.to_string());
+    }
+    (components, true)
 }
 
 fn build_glob_start(base: &Path, literal_components: &[String]) -> PathBuf {
@@ -259,22 +258,36 @@ fn find_excluded_component_index(
         .position(|component| is_excluded_name(component, excludes))
 }
 
-fn insert_glob_tail(trie: &mut GlobTailTrie, components: &[String], group_index: usize) {
+fn insert_glob_tail(
+    trie: &mut GlobTailTrie,
+    components: &[String],
+    group_index: usize,
+    literal_is_complete: bool,
+) {
     let mut node = trie;
     for component in components {
         node = node.children.entry(component.clone()).or_default();
     }
-    node.group_index = Some(group_index);
+    if literal_is_complete {
+        node.file_group = Some(group_index);
+    } else {
+        node.directory_group = Some(group_index);
+    }
 }
 
-/// Groups excluded-prefix globs by literal prefix and indexes their remaining
-/// literal tails by the prefix through the first excluded component.
+/// Groups excluded-prefix globs by literal prefix and indexes their literal
+/// paths in a base trie and per-excluded-prefix tail tries.
 fn build_glob_groups(
     globs: &[SkillGlob],
     excludes: &[String],
-) -> (Vec<GlobGroup>, BTreeMap<PathBuf, GlobTailTrie>) {
-    let mut groups: Vec<GlobGroup> = Vec::new();
-    let mut group_by_literal: BTreeMap<Vec<String>, usize> = BTreeMap::new();
+) -> (
+    Vec<Vec<usize>>,
+    GlobTailTrie,
+    BTreeMap<PathBuf, GlobTailTrie>,
+) {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut group_by_literal: BTreeMap<(Vec<String>, bool), usize> = BTreeMap::new();
+    let mut literal_trie = GlobTailTrie::default();
     let mut tails_by_prefix: BTreeMap<PathBuf, GlobTailTrie> = BTreeMap::new();
     for (glob_index, glob) in globs.iter().enumerate() {
         let Some(excluded_index) =
@@ -282,28 +295,33 @@ fn build_glob_groups(
         else {
             continue;
         };
-        let group_index = match group_by_literal.get(&glob.literal_components) {
+        let literal_key = (glob.literal_components.clone(), glob.literal_is_complete);
+        let group_index = match group_by_literal.get(&literal_key) {
             Some(&index) => index,
             None => {
                 let index = groups.len();
-                group_by_literal.insert(glob.literal_components.clone(), index);
+                group_by_literal.insert(literal_key, index);
+                insert_glob_tail(
+                    &mut literal_trie,
+                    &glob.literal_components,
+                    index,
+                    glob.literal_is_complete,
+                );
                 let prefix =
                     build_glob_start(Path::new(""), &glob.literal_components[..=excluded_index]);
                 insert_glob_tail(
                     tails_by_prefix.entry(prefix).or_default(),
                     &glob.literal_components[excluded_index + 1..],
                     index,
+                    glob.literal_is_complete,
                 );
-                groups.push(GlobGroup {
-                    literal_components: glob.literal_components.clone(),
-                    glob_indices: Vec::new(),
-                });
+                groups.push(Vec::new());
                 index
             }
         };
-        groups[group_index].glob_indices.push(glob_index);
+        groups[group_index].push(glob_index);
     }
-    (groups, tails_by_prefix)
+    (groups, literal_trie, tails_by_prefix)
 }
 
 fn insert_glob_start(starts: &mut GlobStarts, start: PathBuf, base: &Path, group_index: usize) {
@@ -315,12 +333,21 @@ fn insert_glob_start(starts: &mut GlobStarts, start: PathBuf, base: &Path, group
         .insert(group_index);
 }
 
-fn is_directory_inside_root(path: &Path, canonical_root: &Path) -> bool {
-    if !path.is_dir() {
-        return false;
-    }
+fn is_path_inside_root(path: &Path, canonical_root: &Path) -> bool {
     path.canonicalize()
         .is_ok_and(|canonical| canonical.starts_with(canonical_root))
+}
+
+fn is_directory_inside_root(path: &Path, canonical_root: &Path) -> bool {
+    path.is_dir() && is_path_inside_root(path, canonical_root)
+}
+
+fn is_file_inside_root(path: &Path, canonical_root: &Path) -> bool {
+    path.is_file() && is_path_inside_root(path, canonical_root)
+}
+
+fn has_directory_content(trie: &GlobTailTrie) -> bool {
+    trie.directory_group.is_some() || !trie.children.is_empty()
 }
 
 fn collect_existing_glob_starts(
@@ -330,24 +357,16 @@ fn collect_existing_glob_starts(
     trie: &GlobTailTrie,
     canonical_root: &Path,
 ) {
-    if let Some(group_index) = trie.group_index {
+    if let Some(group_index) = trie.directory_group {
         insert_glob_start(starts, directory.to_path_buf(), base, group_index);
     }
     if trie.children.is_empty() {
         return;
     }
-    if trie.children.len() == 1
-        && let Some((component, child_trie)) = trie.children.iter().next()
-    {
-        let child_path = directory.join(component);
-        if is_directory_inside_root(&child_path, canonical_root) {
-            collect_existing_glob_starts(starts, base, &child_path, child_trie, canonical_root);
-        }
-        return;
-    }
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
+    let mut remaining = trie.children.len();
     for entry in entries.flatten() {
         let Ok(file_name) = entry.file_name().into_string() else {
             continue;
@@ -355,29 +374,38 @@ fn collect_existing_glob_starts(
         let Some(child_trie) = trie.children.get(&file_name) else {
             continue;
         };
+        remaining = remaining.saturating_sub(1);
         let child_path = entry.path();
-        if is_directory_inside_root(&child_path, canonical_root) {
+        if let Some(group_index) = child_trie.file_group
+            && is_file_inside_root(&child_path, canonical_root)
+        {
+            insert_glob_start(starts, child_path.clone(), base, group_index);
+        }
+        if has_directory_content(child_trie)
+            && is_directory_inside_root(&child_path, canonical_root)
+        {
             collect_existing_glob_starts(starts, base, &child_path, child_trie, canonical_root);
+        }
+        if remaining == 0 {
+            break;
         }
     }
 }
 
-/// Maps every distinct walk start to its bases and glob groups, probing only
-/// existing literal-tail directories under excluded directories.
+/// Maps every distinct walk start to its bases and glob groups, matching
+/// actual directory entry names case-sensitively under each base and excluded
+/// directory while keeping every traversed component inside the root.
 fn build_glob_starts(
     root: &Path,
     canonical_root: &Path,
     base_directories: &BTreeSet<PathBuf>,
     excluded_directories: &BTreeSet<PathBuf>,
-    groups: &[GlobGroup],
+    literal_trie: &GlobTailTrie,
     tails_by_prefix: &BTreeMap<PathBuf, GlobTailTrie>,
 ) -> GlobStarts {
     let mut starts = GlobStarts::new();
-    for (group_index, group) in groups.iter().enumerate() {
-        for base in base_directories {
-            let start = build_glob_start(base, &group.literal_components);
-            insert_glob_start(&mut starts, start, base, group_index);
-        }
+    for base in base_directories {
+        collect_existing_glob_starts(&mut starts, base, base, literal_trie, canonical_root);
     }
     for directory in excluded_directories {
         for base in directory.ancestors() {
@@ -400,20 +428,22 @@ fn build_glob_starts(
 
 fn matches_glob_group(
     display: &str,
-    group: &GlobGroup,
+    group_indices: &BTreeSet<usize>,
+    groups: &[Vec<usize>],
     globs: &[SkillGlob],
     excludes: &[String],
 ) -> bool {
-    group
-        .glob_indices
-        .iter()
-        .any(|&glob_index| matches_skill_glob(display, &globs[glob_index], excludes))
+    group_indices.iter().any(|&group_index| {
+        groups[group_index]
+            .iter()
+            .any(|&glob_index| matches_skill_glob(display, &globs[glob_index], excludes))
+    })
 }
 
 /// Walks each of the S distinct starts once and matches its files against the
-/// attached glob groups; planning starts costs O(B * G + E * D * log P + L + R)
-/// for B bases, G glob groups, E excluded directories at depth D, P excluded
-/// prefixes, L traversed literal-trie nodes and R listed directory entries.
+/// attached glob groups; planning starts costs O(B + E * D * log P + L + R)
+/// for B bases, E excluded directories at depth D, P excluded prefixes, L
+/// traversed literal-trie nodes and R listed directory entries.
 fn expand_skill_globs(
     root: &Path,
     base_directories: &BTreeSet<PathBuf>,
@@ -426,13 +456,13 @@ fn expand_skill_globs(
         path: root.to_path_buf(),
         message: error.to_string(),
     })?;
-    let (groups, tails_by_prefix) = build_glob_groups(globs, excludes);
+    let (groups, literal_trie, tails_by_prefix) = build_glob_groups(globs, excludes);
     let starts = build_glob_starts(
         root,
         &canonical_root,
         base_directories,
         excluded_directories,
-        &groups,
+        &literal_trie,
         &tails_by_prefix,
     );
     for (start, base_groups) in &starts {
@@ -453,14 +483,16 @@ fn expand_skill_globs(
             let Ok(relative) = path.strip_prefix(&canonical_start) else {
                 continue;
             };
-            let mapped_path = start.join(relative);
+            let mapped_path = if relative.as_os_str().is_empty() {
+                start.clone()
+            } else {
+                start.join(relative)
+            };
             let matched = base_groups.iter().any(|(base, group_indices)| {
                 let Some(display) = build_display_path(base, &mapped_path) else {
                     return false;
                 };
-                group_indices.iter().any(|&group_index| {
-                    matches_glob_group(&display, &groups[group_index], globs, excludes)
-                })
+                matches_glob_group(&display, group_indices, &groups, globs, excludes)
             });
             if matched {
                 skill_files.insert(mapped_path);
@@ -479,9 +511,11 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
     let skill_globs = globs
         .iter()
         .map(|glob| {
+            let (literal_components, literal_is_complete) = collect_literal_components(glob);
             Ok::<SkillGlob, Error>(SkillGlob {
                 matcher: build_matcher(glob)?,
-                literal_components: collect_literal_components(glob),
+                literal_components,
+                literal_is_complete,
             })
         })
         .collect::<Result<Vec<_>, _>>()?;

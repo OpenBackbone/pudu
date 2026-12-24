@@ -3,21 +3,24 @@
 use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
-    AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_GLOB_OWNER_PATH,
-    CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH, CHECK_OVERLAPPING_GLOB_PATH,
-    DUPLICATE_SKILL_ID, EXCLUDED_GLOB_ANCESTOR_GLOB, EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB,
-    EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB, EXCLUDED_GLOB_ANCESTORS_PATH,
+    AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_CASE_PATH, CHECK_EXCLUDED_GLOB_COPY_PATH,
+    CHECK_EXCLUDED_GLOB_OWNER_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH, CHECK_MULTI_GLOB_PATH,
+    CHECK_OVERLAPPING_GLOB_PATH, DUPLICATE_SKILL_ID, EXCLUDED_GLOB_ANCESTOR_GLOB,
+    EXCLUDED_GLOB_ANCESTOR_NESTED_OVERLAP_GLOB, EXCLUDED_GLOB_ANCESTOR_OVERLAP_GLOB,
+    EXCLUDED_GLOB_ANCESTORS_PATH, EXCLUDED_GLOB_CASE_OTHER_GLOB, EXCLUDED_GLOB_CASE_OTHER_SKILL_ID,
+    EXCLUDED_GLOB_CASE_OTHER_SKILL_PATH, EXCLUDED_GLOB_CASE_WRONG_GLOB,
     EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID,
-    EXCLUDED_GLOB_FOO_SKILL_ID, EXCLUDED_GLOB_OWNER_BROAD_GLOB, EXCLUDED_GLOB_OWNER_LITERAL_GLOB,
-    EXCLUDED_GLOB_OWNER_SKILL_PATH, EXCLUDED_GLOB_OWNER_SUB_DIRECTORY,
-    EXCLUDED_GLOB_ROOT_ORPHAN_ID, EXCLUDED_GLOB_ROOT_ORPHAN_PATH, EXCLUDED_GLOB_SUB_ORPHAN_PATH,
-    EXCLUDED_GLOB_UNIT_DIRECTORY, EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH,
-    EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI,
-    EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
-    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
-    MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_SKILLS_GLOB, SKILL_SOURCE,
-    SKILLS_GLOB_EMPTY_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST, SYMLINK_ESCAPE_DIRECTORY,
-    SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
+    EXCLUDED_GLOB_FOO_SKILL_ID, EXCLUDED_GLOB_LITERAL_FILE_GLOB, EXCLUDED_GLOB_OWNER_BROAD_GLOB,
+    EXCLUDED_GLOB_OWNER_LITERAL_GLOB, EXCLUDED_GLOB_OWNER_SKILL_PATH,
+    EXCLUDED_GLOB_OWNER_SUB_DIRECTORY, EXCLUDED_GLOB_ROOT_ORPHAN_ID,
+    EXCLUDED_GLOB_ROOT_ORPHAN_PATH, EXCLUDED_GLOB_SUB_ORPHAN_PATH, EXCLUDED_GLOB_UNIT_DIRECTORY,
+    EXCLUDED_GLOB_UNIT_SKILL_ID, EXCLUDED_GLOB_UNIT_SKILL_PATH, EXCLUDED_SKILL_GLOB_DIRECTORY,
+    EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH,
+    MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND,
+    MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_SKILLS_GLOB,
+    SKILL_SOURCE, SKILLS_GLOB_EMPTY_CONFIG_TOML, SKILLS_GLOB_LIST_FIRST, SYMLINK_ESCAPE_DIRECTORY,
+    SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID, SYMLINK_LOOP_BACK,
+    SYMLINK_LOOP_GLOB, SYMLINK_LOOP_LINK, SYMLINK_ROOT_DIRECTORY, SYMLINK_SKILL_DIRECTORY,
 };
 use pudu::config::{Config, SkillGlobs};
 use pudu::constant::{
@@ -170,6 +173,25 @@ fn excluded_glob_expands_from_non_unit_ancestor() {
 }
 
 #[test]
+fn excluded_literal_file_glob_finds_non_unit_orphan() {
+    let config = build_config_with_globs(&[EXCLUDED_GLOB_LITERAL_FILE_GLOB]);
+    let root = build_fixture_path(EXCLUDED_GLOB_ANCESTORS_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    let orphans: Vec<(&str, &str)> = scope
+        .orphans
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        orphans,
+        vec![(EXCLUDED_GLOB_FOO_SKILL_ID, EXCLUDED_GLOB_SUB_ORPHAN_PATH)]
+    );
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, EXCLUDED_GLOB_UNIT_DIRECTORY);
+    assert!(scope.units[0].skills.is_empty());
+}
+
+#[test]
 fn excluded_glob_still_finds_root_and_unit_skills() {
     let config = build_config_with_globs(&[EXCLUDED_GLOB_ANCESTOR_GLOB]);
     let root = build_fixture_path(EXCLUDED_GLOB_ANCESTORS_PATH);
@@ -250,6 +272,34 @@ fn literal_excluded_glob_owner_is_not_stolen_by_broad_glob() {
 }
 
 #[test]
+fn excluded_glob_descent_is_case_sensitive() {
+    let root = build_fixture_path(CHECK_EXCLUDED_GLOB_CASE_PATH);
+    let wrong_case_config = build_config_with_globs(&[EXCLUDED_GLOB_CASE_WRONG_GLOB]);
+    let scope = discover(&root, &wrong_case_config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert!(scope.units[0].skills.is_empty());
+    assert!(scope.orphans.is_empty());
+
+    let config =
+        build_config_with_globs(&[EXCLUDED_GLOB_CASE_WRONG_GLOB, EXCLUDED_GLOB_CASE_OTHER_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    let skills: Vec<(&str, &str)> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| (skill.id.as_str(), skill.path.as_str()))
+        .collect();
+    assert_eq!(
+        skills,
+        vec![(
+            EXCLUDED_GLOB_CASE_OTHER_SKILL_ID,
+            EXCLUDED_GLOB_CASE_OTHER_SKILL_PATH
+        )]
+    );
+    assert!(scope.orphans.is_empty());
+}
+
+#[test]
 fn overlapping_globs_assign_skill_to_nearest_unit() {
     let config = build_config_with_globs(&[EXCLUDED_GLOB_ANCESTOR_GLOB, OVERLAPPING_SKILLS_GLOB]);
     let root = build_fixture_path(CHECK_OVERLAPPING_GLOB_PATH);
@@ -269,16 +319,40 @@ fn overlapping_globs_assign_skill_to_nearest_unit() {
 #[test]
 fn glob_start_symlink_outside_root_is_skipped() {
     let temp = tempfile::tempdir().expect("temp dir");
-    let root = temp.path().join("root");
-    let outside = temp.path().join("outside");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let outside = temp.path().join(SYMLINK_ESCAPE_LINK);
     let excluded_directory = root.join(SYMLINK_ESCAPE_DIRECTORY);
-    let outside_skill = outside.join("skills").join(SYMLINK_ESCAPE_SKILL_ID);
+    let outside_skill = outside
+        .join(SYMLINK_SKILL_DIRECTORY)
+        .join(SYMLINK_ESCAPE_SKILL_ID);
     fs::create_dir_all(&excluded_directory).expect("create excluded directory");
     fs::create_dir_all(&outside_skill).expect("create outside skill directory");
     fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
     fs::write(outside_skill.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write outside skill");
     symlink(&outside, excluded_directory.join(SYMLINK_ESCAPE_LINK)).expect("create symlink");
     let config = build_config_with_globs(&[SYMLINK_ESCAPE_GLOB]);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert!(scope.units[0].skills.is_empty());
+    assert!(scope.orphans.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn glob_start_symlink_loop_outside_root_is_skipped() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join(SYMLINK_ROOT_DIRECTORY);
+    let outside = temp.path().join(SYMLINK_ESCAPE_LINK);
+    let excluded_directory = root.join(SYMLINK_ESCAPE_DIRECTORY);
+    let skill_directory = root.join(SYMLINK_SKILL_DIRECTORY);
+    fs::create_dir_all(&excluded_directory).expect("create excluded directory");
+    fs::create_dir_all(&outside).expect("create outside directory");
+    fs::create_dir_all(&skill_directory).expect("create skill directory");
+    fs::write(root.join(AGENTS_FILE_NAME), AGENTS_SOURCE).expect("write agents file");
+    fs::write(skill_directory.join(SKILL_FILE_NAME), SKILL_SOURCE).expect("write skill");
+    symlink(&outside, excluded_directory.join(SYMLINK_LOOP_LINK)).expect("create outside symlink");
+    symlink(&root, outside.join(SYMLINK_LOOP_BACK)).expect("create back symlink");
+    let config = build_config_with_globs(&[SYMLINK_LOOP_GLOB]);
     let scope = discover(&root, &config).expect("discover");
     assert_eq!(scope.units.len(), 1);
     assert!(scope.units[0].skills.is_empty());
