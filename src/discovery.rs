@@ -428,7 +428,10 @@ fn build_glob_starts(
     let mut starts = GlobStarts::new();
     let mut literal_bases = base_directories.clone();
     for symlink in symlink_directories {
-        for base in symlink.ancestors() {
+        let Some(parent) = symlink.parent() else {
+            continue;
+        };
+        for base in parent.ancestors() {
             if !base.starts_with(root) {
                 break;
             }
