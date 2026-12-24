@@ -122,6 +122,18 @@ pub const SYMLINK_ESCAPE_GLOB: &str = "node_modules/outside/skills/*/SKILL.md";
 /// Skill id stored outside the root in symlink escape tests.
 pub const SYMLINK_ESCAPE_SKILL_ID: &str = "escaped";
 
+/// Fixture tree with overlapping globs and one root unit.
+pub const CHECK_OVERLAPPING_GLOB_PATH: &str = "tests/data/check/overlapping_glob";
+
+/// Glob matching skills under node_modules from the root.
+pub const OVERLAPPING_NODE_MODULES_GLOB: &str = "node_modules/skills/*/SKILL.md";
+
+/// Glob matching skills under skills from any directory.
+pub const OVERLAPPING_SKILLS_GLOB: &str = "skills/*/SKILL.md";
+
+/// Skill id in the overlapping glob fixture.
+pub const OVERLAPPING_SKILL_ID: &str = "shared";
+
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
 

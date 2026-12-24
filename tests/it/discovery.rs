@@ -4,13 +4,14 @@ use crate::common::build_config_with_globs;
 use crate::common::build_fixture_path;
 use crate::common::constant::{
     AGENTS_SOURCE, CHECK_EXCLUDED_GLOB_COPY_PATH, CHECK_EXCLUDED_SKILL_GLOB_PATH,
-    CHECK_MULTI_GLOB_PATH, EXCLUDED_GLOB_COPY_HIDDEN_ID, EXCLUDED_GLOB_COPY_PATTERN,
-    EXCLUDED_GLOB_COPY_SKILL_ID, EXCLUDED_SKILL_GLOB_DIRECTORY, EXCLUDED_SKILL_GLOB_IDS,
-    EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PLAYBOOK, EXCLUDED_SKILL_GLOB_PUDU,
-    FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID, MULTI_GLOB_FIRST_SKILL_PATH,
-    MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH, SKILL_SOURCE,
-    SKILLS_GLOB_EMPTY_CONFIG_TOML, SYMLINK_ESCAPE_DIRECTORY, SYMLINK_ESCAPE_GLOB,
-    SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
+    CHECK_MULTI_GLOB_PATH, CHECK_OVERLAPPING_GLOB_PATH, EXCLUDED_GLOB_COPY_HIDDEN_ID,
+    EXCLUDED_GLOB_COPY_PATTERN, EXCLUDED_GLOB_COPY_SKILL_ID, EXCLUDED_SKILL_GLOB_DIRECTORY,
+    EXCLUDED_SKILL_GLOB_IDS, EXCLUDED_SKILL_GLOB_OTTI, EXCLUDED_SKILL_GLOB_PLAYBOOK,
+    EXCLUDED_SKILL_GLOB_PUDU, FIXTURE_TREE_PATH, MULTI_GLOB_FIRST, MULTI_GLOB_FIRST_SKILL_ID,
+    MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND, MULTI_GLOB_SECOND_SKILL_ID,
+    MULTI_GLOB_SECOND_SKILL_PATH, OVERLAPPING_NODE_MODULES_GLOB, OVERLAPPING_SKILL_ID,
+    OVERLAPPING_SKILLS_GLOB, SKILL_SOURCE, SKILLS_GLOB_EMPTY_CONFIG_TOML, SYMLINK_ESCAPE_DIRECTORY,
+    SYMLINK_ESCAPE_GLOB, SYMLINK_ESCAPE_LINK, SYMLINK_ESCAPE_SKILL_ID,
 };
 use pudu::config::{Config, SkillGlobs};
 use pudu::constant::{
@@ -18,6 +19,10 @@ use pudu::constant::{
     SKILL_FILE_NAME,
 };
 use pudu::discovery::{build_matcher, discover};
+#[cfg(unix)]
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 #[test]
 fn fixture_tree_assigns_skills_to_same_level_units() {
@@ -137,12 +142,25 @@ fn globs_find_skills_inside_excluded_directories() {
     assert!(scope.orphans.is_empty());
 }
 
+#[test]
+fn overlapping_globs_assign_skill_to_nearest_unit() {
+    let config = build_config_with_globs(&[OVERLAPPING_NODE_MODULES_GLOB, OVERLAPPING_SKILLS_GLOB]);
+    let root = build_fixture_path(CHECK_OVERLAPPING_GLOB_PATH);
+    let scope = discover(&root, &config).expect("discover");
+    assert_eq!(scope.units.len(), 1);
+    assert_eq!(scope.units[0].directory, ROOT_DISPLAY);
+    let ids: Vec<&str> = scope.units[0]
+        .skills
+        .iter()
+        .map(|skill| skill.id.as_str())
+        .collect();
+    assert_eq!(ids, vec![OVERLAPPING_SKILL_ID]);
+    assert!(scope.orphans.is_empty());
+}
+
 #[cfg(unix)]
 #[test]
 fn glob_start_symlink_outside_root_is_skipped() {
-    use std::fs;
-    use std::os::unix::fs::symlink;
-
     let temp = tempfile::tempdir().expect("temp dir");
     let root = temp.path().join("root");
     let outside = temp.path().join("outside");

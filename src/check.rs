@@ -331,6 +331,15 @@ fn find_skill_name_mentions(scope: &Scope, documents: &BTreeMap<String, Document
     findings
 }
 
+/// Iterates over skills owned by units and orphan skills.
+fn iter_scope_skills(scope: &Scope) -> impl Iterator<Item = &Skill> {
+    scope
+        .units
+        .iter()
+        .flat_map(|unit| unit.skills.iter())
+        .chain(scope.orphans.iter())
+}
+
 fn build_duplicate_skill_id_finding(first: &Skill, second: &Skill) -> Finding {
     Finding {
         id: build_pair_id(&first.path, &second.path),
@@ -353,12 +362,7 @@ fn build_duplicate_skill_id_finding(first: &Skill, second: &Skill) -> Finding {
 /// Reports skill ids that appear in more than one discovered skill directory.
 fn find_duplicate_skill_ids(scope: &Scope) -> Vec<Finding> {
     let mut skills_by_id: BTreeMap<&str, Vec<&Skill>> = BTreeMap::new();
-    for skill in scope
-        .units
-        .iter()
-        .flat_map(|unit| unit.skills.iter())
-        .chain(scope.orphans.iter())
-    {
+    for skill in iter_scope_skills(scope) {
         skills_by_id
             .entry(skill.id.as_str())
             .or_default()
@@ -484,11 +488,8 @@ fn find_semantic_findings(
         warnings.push(finding);
     };
 
-    let skill_documents: Vec<(&Document, Vec<BlockReference<'_>>)> = scope
-        .units
-        .iter()
-        .flat_map(|unit| unit.skills.iter().map(|skill| skill.path.as_str()))
-        .chain(scope.orphans.iter().map(|skill| skill.path.as_str()))
+    let skill_documents: Vec<(&Document, Vec<BlockReference<'_>>)> = iter_scope_skills(scope)
+        .map(|skill| skill.path.as_str())
         .filter_map(|path| {
             documents
                 .get(path)

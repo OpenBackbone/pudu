@@ -8,6 +8,7 @@ use crate::constant::{
 };
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
@@ -109,16 +110,15 @@ fn collect_walked_files(
 ) -> Result<(), Error> {
     for path in walk_files(root, excludes) {
         let path = path?;
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if name == AGENTS_FILE_NAME
+        let Some(file_name) = path.file_name() else {
+            continue;
+        };
+        if file_name == OsStr::new(AGENTS_FILE_NAME)
             && let (Some(parent), Some(display)) = (path.parent(), build_display_path(root, &path))
         {
             agents_directories.insert(parent.to_path_buf(), display);
         }
-        if name == SKILL_FILE_NAME {
+        if file_name == OsStr::new(SKILL_FILE_NAME) {
             skill_files.insert(path);
         }
     }
@@ -129,22 +129,43 @@ fn matches_any_matcher(matchers: &[GlobMatcher], display: &str) -> bool {
     matchers.iter().any(|matcher| matcher.is_match(display))
 }
 
-fn find_owner_directory(
+/// Where a discovered skill file belongs.
+enum SkillOwner {
+    /// The nearest ancestor unit whose globs match the skill path.
+    Unit(PathBuf),
+    /// A glob matches relative to an ancestor, but none is a unit.
+    Orphan,
+    /// No ancestor matches any skill glob.
+    Unmatched,
+}
+
+/// Finds the nearest ancestor unit whose globs match the skill path.
+fn find_skill_owner(
     root: &Path,
     skill_path: &Path,
     matchers: &[GlobMatcher],
-) -> Option<PathBuf> {
-    let mut ancestor = skill_path.parent()?;
-    loop {
-        let relative = skill_path.strip_prefix(ancestor).ok()?;
-        let relative_text = build_relative_display(relative);
-        if matches_any_matcher(matchers, &relative_text) {
-            return Some(ancestor.to_path_buf());
+    agents_directories: &BTreeMap<PathBuf, String>,
+) -> SkillOwner {
+    let mut ancestor = skill_path.parent();
+    let mut matched_ancestor = false;
+    while let Some(directory) = ancestor {
+        if let Ok(relative) = skill_path.strip_prefix(directory) {
+            let relative_text = build_relative_display(relative);
+            if matches_any_matcher(matchers, &relative_text) {
+                if agents_directories.contains_key(directory) {
+                    return SkillOwner::Unit(directory.to_path_buf());
+                }
+                matched_ancestor = true;
+            }
         }
-        if ancestor == root {
-            return None;
+        if directory == root {
+            break;
         }
-        ancestor = ancestor.parent()?;
+        ancestor = directory.parent();
+    }
+    match matched_ancestor {
+        true => SkillOwner::Orphan,
+        false => SkillOwner::Unmatched,
     }
 }
 
@@ -188,11 +209,10 @@ fn collect_glob_skill_files(
     }
     for path in walk_files(&canonical_start, excludes) {
         let path = path?;
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if name != SKILL_FILE_NAME {
+        let Some(file_name) = path.file_name() else {
+            continue;
+        };
+        if file_name != OsStr::new(SKILL_FILE_NAME) {
             continue;
         }
         let Ok(relative) = path.strip_prefix(&canonical_start) else {
@@ -276,9 +296,6 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
     let mut owned_skills: BTreeMap<PathBuf, Vec<Skill>> = BTreeMap::new();
     let mut orphans: Vec<Skill> = Vec::new();
     for path in skill_files {
-        let Some(owner) = find_owner_directory(root, &path, &matchers) else {
-            continue;
-        };
         let Some(display) = build_display_path(root, &path) else {
             continue;
         };
@@ -290,10 +307,10 @@ pub fn discover(root: &Path, config: &Config) -> Result<Scope, Error> {
             continue;
         };
         let skill = Skill { id, path: display };
-        if agents_directories.contains_key(&owner) {
-            owned_skills.entry(owner).or_default().push(skill);
-        } else {
-            orphans.push(skill);
+        match find_skill_owner(root, &path, &matchers, &agents_directories) {
+            SkillOwner::Unit(owner) => owned_skills.entry(owner).or_default().push(skill),
+            SkillOwner::Orphan => orphans.push(skill),
+            SkillOwner::Unmatched => continue,
         }
     }
 
