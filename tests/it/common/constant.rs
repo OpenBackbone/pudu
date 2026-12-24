@@ -83,9 +83,6 @@ pub const DUPLICATE_SKILL_THIRD_PATH: &str = "third/skills/shared/SKILL.md";
 /// Fixture tree with skill globs pointing into an excluded directory.
 pub const CHECK_EXCLUDED_SKILL_GLOB_PATH: &str = "tests/data/check/excluded_skill_glob";
 
-/// Playbook glob in the excluded skill glob fixture.
-pub const EXCLUDED_SKILL_GLOB_PLAYBOOK: &str = "playbook/skills/*/SKILL.md";
-
 /// Pudu glob in the excluded skill glob fixture.
 pub const EXCLUDED_SKILL_GLOB_PUDU: &str = "apps/pudu/skills/*/SKILL.md";
 
@@ -130,9 +127,6 @@ pub const OVERLAPPING_NODE_MODULES_GLOB: &str = "node_modules/skills/*/SKILL.md"
 
 /// Glob matching skills under skills from any directory.
 pub const OVERLAPPING_SKILLS_GLOB: &str = "skills/*/SKILL.md";
-
-/// Skill id in the overlapping glob fixture.
-pub const OVERLAPPING_SKILL_ID: &str = "shared";
 
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");

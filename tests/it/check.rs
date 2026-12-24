@@ -35,7 +35,7 @@ use pudu::markdown::normalize_text;
 use pudu::report::{Finding, Severity, build_pair_id};
 
 fn analyze_fixture(relative: &str) -> Analysis {
-    analyze(&build_fixture_path(relative), &Config::default(), None).expect("analyze fixture")
+    analyze_fixture_with_config(relative, &Config::default())
 }
 
 fn analyze_fixture_with_embedder(relative: &str, embedder: &mut dyn Embed) -> Analysis {

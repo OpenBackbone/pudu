@@ -149,14 +149,13 @@ fn find_skill_owner(
     let mut ancestor = skill_path.parent();
     let mut matched_ancestor = false;
     while let Some(directory) = ancestor {
-        if let Ok(relative) = skill_path.strip_prefix(directory) {
-            let relative_text = build_relative_display(relative);
-            if matches_any_matcher(matchers, &relative_text) {
-                if agents_directories.contains_key(directory) {
-                    return SkillOwner::Unit(directory.to_path_buf());
-                }
-                matched_ancestor = true;
+        if let Some(display) = build_display_path(directory, skill_path)
+            && matches_any_matcher(matchers, &display)
+        {
+            if agents_directories.contains_key(directory) {
+                return SkillOwner::Unit(directory.to_path_buf());
             }
+            matched_ancestor = true;
         }
         if directory == root {
             break;

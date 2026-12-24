@@ -612,14 +612,8 @@ pub(crate) fn load_documents(
             unit.agents.clone(),
             read_document(root, &unit.agents, config)?,
         );
-        for skill in &unit.skills {
-            documents.insert(
-                skill.path.clone(),
-                read_document(root, &skill.path, config)?,
-            );
-        }
     }
-    for skill in &scope.orphans {
+    for skill in iter_scope_skills(&scope) {
         documents.insert(
             skill.path.clone(),
             read_document(root, &skill.path, config)?,
