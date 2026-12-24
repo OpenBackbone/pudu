@@ -7,7 +7,6 @@ use crate::constant::{
     DEFAULT_SKILL_SKILL_THRESHOLD, DEFAULT_SKILLS_GLOB,
 };
 use serde::{Deserialize, Serialize};
-use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 /// Skill file globs from `pudu.toml`, accepted as one string or a list.
@@ -22,19 +21,10 @@ pub enum SkillGlobs {
 
 impl SkillGlobs {
     /// Returns every configured glob pattern.
-    pub fn get_globs(&self) -> Vec<&str> {
-        todo!()
-    }
-}
-
-impl Deref for SkillGlobs {
-    type Target = str;
-
-    fn deref(&self) -> &str {
-        // Existing callers match a single glob until discovery reads all globs.
+    pub fn get_globs(&self) -> &[String] {
         match self {
-            Self::Single(glob) => glob,
-            Self::Multiple(globs) => globs.first().map(String::as_str).unwrap_or_default(),
+            Self::Single(glob) => std::slice::from_ref(glob),
+            Self::Multiple(globs) => globs,
         }
     }
 }

@@ -12,6 +12,20 @@ pub const UNKNOWN_FIELD_CONFIG_PATH: &str = "tests/data/config/unknown_field.tom
 /// Configuration fixture with an unknown field.
 pub const UNKNOWN_FIELD_CONFIG_TOML: &str = include_str!("../../data/config/unknown_field.toml");
 
+/// Configuration fixture with a list of skill globs.
+pub const SKILLS_GLOB_LIST_CONFIG_TOML: &str =
+    include_str!("../../data/config/skills_glob_list.toml");
+
+/// First glob in the multi-glob configuration fixture.
+pub const SKILLS_GLOB_LIST_FIRST: &str = "playbook/skills/*/SKILL.md";
+
+/// Second glob in the multi-glob configuration fixture.
+pub const SKILLS_GLOB_LIST_SECOND: &str = ".opencode/skills/*/SKILL.md";
+
+/// Configuration fixture with an empty skill glob list.
+pub const SKILLS_GLOB_EMPTY_CONFIG_TOML: &str =
+    include_str!("../../data/config/skills_glob_empty.toml");
+
 /// Markdown fixture with frontmatter, lists, a table and a code block.
 pub const MARKDOWN_SAMPLE: &str = include_str!("../../data/markdown/sample.md");
 
