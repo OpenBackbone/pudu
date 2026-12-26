@@ -16,19 +16,14 @@ meant.
 
 ## Get started
 
-1. Install the pudu skill into your coding agent:
+Copy this prompt into your coding agent:
 
-   ```sh
-   npx skills add OpenBackbone/pudu
-   ```
-
-2. Install the tool, or ask your agent to:
-
-   ```sh
-   cargo install --git https://github.com/OpenBackbone/pudu
-   ```
-
-3. Ask your agent: *"Run pudu and give each repeated rule one home."*
+```text
+Check my agent instructions for repeated rules. First install the pudu
+skill with `npx skills add OpenBackbone/pudu` and the tool with
+`cargo install --git https://github.com/OpenBackbone/pudu`, then run
+pudu and give each repeated rule one home. Show me each change first.
+```
 
 The first run downloads a small language model (about 130 MB) to spot rules
 that say the same thing in different words; `pudu --no-embed` skips it.
