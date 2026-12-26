@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/pudu.svg" width="128" height="128" alt="pudu">
+  <img src="assets/pudu.png" width="128" height="128" alt="pudu">
 </p>
 
 <h1 align="center">pudu</h1>
