@@ -58,7 +58,7 @@ struct CheckArgs {
     /// List existing rule blocks matching TEXT instead of running the checks.
     #[arg(long, value_name = QUERY_ARGUMENT_NAME)]
     query: Option<String>,
-    /// Minimum similarity score for a query match.
+    /// Minimum similarity score for a query match; requires `--query` and overrides `thresholds.query`.
     #[arg(long, value_name = THRESHOLD_ARGUMENT_NAME, requires = "query")]
     threshold: Option<f32>,
 }

@@ -527,7 +527,7 @@ pub const PARAGRAPH_CODE_NORMALIZED: &str = "code alpha beta gamma delta epsilon
 /// Normalised skill text in the paragraph collection fixture.
 pub const PARAGRAPH_SKILL_NORMALIZED: &str = "skill alpha beta gamma delta epsilon zeta five";
 
-/// Fixture tree for the README query example and CLI query tests.
+/// Fixture tree for the docs/checks.md query example and CLI query tests.
 pub const QUERY_EXAMPLE_PATH: &str = "tests/data/query/example";
 
 /// Fixture tree with exact-match paragraphs and code blocks.
