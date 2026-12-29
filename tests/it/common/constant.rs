@@ -706,3 +706,9 @@ pub const CONFIG_QUERY_THRESHOLD: f32 = 0.85;
 
 /// Query matching no block in the example fixture.
 pub const NO_MATCH_QUERY: &str = "This sentence matches no fixture block at all";
+
+/// Golden text stdout for checking `tests/data/tree` with `--no-embed`.
+pub const GOLDEN_TREE_NO_EMBED_TEXT: &str = include_str!("../../data/golden/tree_no_embed.txt");
+
+/// Golden JSON stdout for checking `tests/data/tree` with `--no-embed --format json`.
+pub const GOLDEN_TREE_NO_EMBED_JSON: &str = include_str!("../../data/golden/tree_no_embed.json");

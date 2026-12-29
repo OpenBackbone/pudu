@@ -1,0 +1,11 @@
+error  duplicate  .opencode/skills/alpha-skill/SKILL.md:8  (2 matches)  id d310c52cb56a7a97602cb0a3cf474953499d9a980d7ebc768cc4ffd45d167897
+    Deploy only through the pipeline workflow.
+  AGENTS.md:5
+      Deploy only through the pipeline workflow.
+  sub/AGENTS.md:3
+      Deploy only through the pipeline workflow.
+error  names-own-skill  AGENTS.md:3 ↔ .opencode/skills/alpha-skill/SKILL.md:1  id f5ed231098a6814c30dec5f289ddfd20f0fb22b4a084c0495fc4f9bccb348748
+    Use the skill alpha-skill to run the pipeline.
+    names skill `alpha-skill`
+
+3 errors, 0 warnings (5 files, 8 blocks, 0 embedded)

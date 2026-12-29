@@ -4,7 +4,8 @@ use crate::common::build_fixture_path;
 use crate::common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, CHECK_LONG_TEXT_PATH,
     CHECK_MULTI_GLOB_PATH, DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH,
-    LONG_TEXT_BLOCK, MARKDOWN_BLOCK_SEPARATOR, MULTI_GLOB_CONFIG_PATH, MULTI_GLOB_FIRST_SKILL_ID,
+    GOLDEN_TREE_NO_EMBED_JSON, GOLDEN_TREE_NO_EMBED_TEXT, LONG_TEXT_BLOCK,
+    MARKDOWN_BLOCK_SEPARATOR, MULTI_GLOB_CONFIG_PATH, MULTI_GLOB_FIRST_SKILL_ID,
     MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH,
     NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH,
     REPEATED_SENTENCE, REPEATED_SENTENCE_BLOCK, REPEATED_SENTENCE_OTHER_BLOCK,
@@ -13,11 +14,11 @@ use crate::common::constant::{
 };
 use pudu::constant::{
     AGENTS_FILE_NAME, BACKTICK, BLOCKS_LABEL, COLUMN_GAP, CONFIG_FILE_NAME,
-    DEFAULT_NEAR_DUPLICATE_THRESHOLD, EMBEDDED_LABEL, ERRORS_LABEL, EXCERPT_INDENT, FILES_LABEL,
-    FINDING_ID_LABEL, GROUP_INDENT, GROUP_MATCH_COUNT_PREFIX, GROUP_MATCH_COUNT_SUFFIX,
-    LOCATION_SEPARATOR, NAMES_SKILL_LABEL, PAIR_ARROW, RULE_DUPLICATE, RULE_NAMES_OWN_SKILL,
-    RULE_NEAR_DUPLICATE, RULE_REPEATED_SENTENCE, SEVERITY_ERROR_LABEL, SEVERITY_WARNING_LABEL,
-    SPACE, WARNINGS_LABEL,
+    DEFAULT_NEAR_DUPLICATE_THRESHOLD, EMBEDDED_LABEL, ERRORS_LABEL, EXCERPT_INDENT, EXIT_FINDINGS,
+    FILES_LABEL, FINDING_ID_LABEL, GROUP_INDENT, GROUP_MATCH_COUNT_PREFIX,
+    GROUP_MATCH_COUNT_SUFFIX, LOCATION_SEPARATOR, NAMES_SKILL_LABEL, PAIR_ARROW, RULE_DUPLICATE,
+    RULE_NAMES_OWN_SKILL, RULE_NEAR_DUPLICATE, RULE_REPEATED_SENTENCE, SEVERITY_ERROR_LABEL,
+    SEVERITY_WARNING_LABEL, SPACE, WARNINGS_LABEL,
 };
 use pudu::markdown::normalize_text;
 use pudu::report::build_pair_id;
@@ -454,4 +455,30 @@ fn json_output_stays_plain_with_color_always() {
     assert!(!stdout.contains('\u{1b}'));
     let value: serde_json::Value = serde_json::from_str(&stdout).expect("json output");
     assert!(value["summary"]["errors"].as_u64().is_some());
+}
+
+fn run_no_embed_cli(directory: &Path, extra_args: &[&str]) -> String {
+    let output = binary()
+        .arg(directory)
+        .arg("--no-embed")
+        .args(extra_args)
+        .output()
+        .expect("run pudu cli");
+    assert_eq!(output.status.code(), Some(i32::from(EXIT_FINDINGS)));
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    String::from_utf8(output.stdout).expect("utf-8 stdout")
+}
+
+#[test]
+fn fixture_tree_matches_golden_text_json_and_exit_code() {
+    let directory = fixture_tree();
+    let text_stdout = run_no_embed_cli(directory.path(), &[]);
+    assert_eq!(text_stdout, GOLDEN_TREE_NO_EMBED_TEXT);
+
+    let json_stdout = run_no_embed_cli(directory.path(), &["--format", "json"]);
+    let actual_json: serde_json::Value =
+        serde_json::from_str(&json_stdout).expect("parse actual json");
+    let expected_json: serde_json::Value =
+        serde_json::from_str(GOLDEN_TREE_NO_EMBED_JSON).expect("parse golden json");
+    assert_eq!(actual_json, expected_json);
 }
