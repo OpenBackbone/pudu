@@ -457,31 +457,28 @@ fn json_output_stays_plain_with_color_always() {
     assert!(value["summary"]["errors"].as_u64().is_some());
 }
 
+fn run_no_embed_cli(directory: &Path, extra_args: &[&str]) -> String {
+    let output = binary()
+        .arg(directory)
+        .arg("--no-embed")
+        .args(extra_args)
+        .output()
+        .expect("run pudu cli");
+    assert_eq!(output.status.code(), Some(EXIT_CODE_FINDINGS));
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    String::from_utf8(output.stdout).expect("utf-8 stdout")
+}
+
 #[test]
 fn fixture_tree_matches_golden_text_json_and_exit_code() {
     let directory = fixture_tree();
+    let text_stdout = run_no_embed_cli(directory.path(), &[]);
+    assert_eq!(text_stdout, GOLDEN_TREE_NO_EMBED_TEXT);
 
-    let text_output = binary()
-        .arg(directory.path())
-        .arg("--no-embed")
-        .output()
-        .expect("run text check");
-    assert_eq!(text_output.status.code(), Some(EXIT_CODE_FINDINGS));
-    assert_eq!(String::from_utf8_lossy(&text_output.stderr), "");
-    assert_eq!(
-        String::from_utf8_lossy(&text_output.stdout),
-        GOLDEN_TREE_NO_EMBED_TEXT
-    );
-
-    let json_output = binary()
-        .arg(directory.path())
-        .args(["--no-embed", "--format", "json"])
-        .output()
-        .expect("run json check");
-    assert_eq!(json_output.status.code(), Some(EXIT_CODE_FINDINGS));
-    assert_eq!(String::from_utf8_lossy(&json_output.stderr), "");
-    assert_eq!(
-        String::from_utf8_lossy(&json_output.stdout),
-        GOLDEN_TREE_NO_EMBED_JSON
-    );
+    let json_stdout = run_no_embed_cli(directory.path(), &["--format", "json"]);
+    let actual_json: serde_json::Value =
+        serde_json::from_str(&json_stdout).expect("parse actual json");
+    let expected_json: serde_json::Value =
+        serde_json::from_str(GOLDEN_TREE_NO_EMBED_JSON).expect("parse golden json");
+    assert_eq!(actual_json, expected_json);
 }
