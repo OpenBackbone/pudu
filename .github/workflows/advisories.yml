@@ -12,4 +12,4 @@ permissions:
 # Reusable workflow is pinned to a commit SHA in OpenBackbone/.github.
 jobs:
   advisories:
-    uses: OpenBackbone/.github/.github/workflows/advisories.yml@60664506019a59b2e1cc246a83e255402e6aaa90
+    uses: OpenBackbone/.github/.github/workflows/advisories.yml@9fd88a443b3abb62c6fda62dc4174d0f4d4cb98e
