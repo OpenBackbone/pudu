@@ -3,8 +3,9 @@
 use crate::common::build_fixture_path;
 use crate::common::constant::{
     ALPHA_SKILL_ID, ALPHA_SKILL_PATH, BETA_SKILL_ID, BETA_SKILL_PATH, CHECK_LONG_TEXT_PATH,
-    CHECK_MULTI_GLOB_PATH, DUPLICATE_BLOCK, FIRST_SECTION_HEADING, FIXTURE_TREE_PATH,
-    LONG_TEXT_BLOCK, MARKDOWN_BLOCK_SEPARATOR, MULTI_GLOB_CONFIG_PATH, MULTI_GLOB_FIRST_SKILL_ID,
+    CHECK_MULTI_GLOB_PATH, DUPLICATE_BLOCK, EXIT_CODE_FINDINGS, FIRST_SECTION_HEADING,
+    FIXTURE_TREE_PATH, GOLDEN_TREE_NO_EMBED_JSON, GOLDEN_TREE_NO_EMBED_TEXT, LONG_TEXT_BLOCK,
+    MARKDOWN_BLOCK_SEPARATOR, MULTI_GLOB_CONFIG_PATH, MULTI_GLOB_FIRST_SKILL_ID,
     MULTI_GLOB_FIRST_SKILL_PATH, MULTI_GLOB_SECOND_SKILL_ID, MULTI_GLOB_SECOND_SKILL_PATH,
     NEAR_DUPLICATE_BLOCK, NEAR_DUPLICATE_CHANGED_BLOCK, NESTED_SECTION_HEADING, OTHER_AGENTS_PATH,
     REPEATED_SENTENCE, REPEATED_SENTENCE_BLOCK, REPEATED_SENTENCE_OTHER_BLOCK,
@@ -454,4 +455,33 @@ fn json_output_stays_plain_with_color_always() {
     assert!(!stdout.contains('\u{1b}'));
     let value: serde_json::Value = serde_json::from_str(&stdout).expect("json output");
     assert!(value["summary"]["errors"].as_u64().is_some());
+}
+
+#[test]
+fn fixture_tree_matches_golden_text_json_and_exit_code() {
+    let directory = fixture_tree();
+
+    let text_output = binary()
+        .arg(directory.path())
+        .arg("--no-embed")
+        .output()
+        .expect("run text check");
+    assert_eq!(text_output.status.code(), Some(EXIT_CODE_FINDINGS));
+    assert_eq!(String::from_utf8_lossy(&text_output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&text_output.stdout),
+        GOLDEN_TREE_NO_EMBED_TEXT
+    );
+
+    let json_output = binary()
+        .arg(directory.path())
+        .args(["--no-embed", "--format", "json"])
+        .output()
+        .expect("run json check");
+    assert_eq!(json_output.status.code(), Some(EXIT_CODE_FINDINGS));
+    assert_eq!(String::from_utf8_lossy(&json_output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&json_output.stdout),
+        GOLDEN_TREE_NO_EMBED_JSON
+    );
 }
