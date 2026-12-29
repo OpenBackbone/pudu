@@ -712,6 +712,3 @@ pub const GOLDEN_TREE_NO_EMBED_TEXT: &str = include_str!("../../data/golden/tree
 
 /// Golden JSON stdout for checking `tests/data/tree` with `--no-embed --format json`.
 pub const GOLDEN_TREE_NO_EMBED_JSON: &str = include_str!("../../data/golden/tree_no_embed.json");
-
-/// Exit code emitted when `pudu` finds at least one error-severity finding.
-pub const EXIT_CODE_FINDINGS: i32 = 1;
